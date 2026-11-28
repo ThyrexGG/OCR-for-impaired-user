@@ -5,11 +5,12 @@ import {
   Settings, Moon, Sun, Contrast, 
   ZoomIn, ZoomOut, RotateCcw, X, Sliders, Eye, Headphones, 
   Keyboard, Sparkles, Camera, Upload, BookOpen, History, Check, HelpCircle, Languages,
-  Mic, MicOff, Vibrate, Code
+  Mic, MicOff, Vibrate, Code, User
 } from 'lucide-vue-next'
 import HelpModal from './components/HelpModal.vue'
 import FeatureGuidelines from './components/FeatureGuidelines.vue'
 import WelcomeOverlay from './components/WelcomeOverlay.vue'
+import AccountSettingsPane from './components/AccountSettingsPane.vue'
 import { currentLang, toggleLang, t } from './services/i18n'
 import { haptics } from './services/haptics'
 import { announcer } from './services/announcer'
@@ -53,7 +54,7 @@ const {
 // Active Assistant Mode: 'scan' | 'upload' | 'reader' | 'recent'
 const activeMode = ref('scan')
 const isSettingsOpen = ref(false)
-const activeSettingsTab = ref('visual') // 'visual' | 'audio' | 'system'
+const activeSettingsTab = ref('account') // 'account' | 'visual' | 'system'
 
 // OCR & Cloud Services Configuration
 const ocrEngine = ref('tesseract')
@@ -528,8 +529,19 @@ onMounted(() => {
           </button>
         </div>
 
-        <!-- Modal Category Tabs (3 Balanced Pillars) -->
+        <!-- Modal Category Tabs (Balanced 3 Pillars) -->
         <div class="modal-nav-tabs" role="tablist" :aria-label="t('settingsTitle')">
+          <button 
+            type="button"
+            role="tab" 
+            class="tab-pill khmer-font" 
+            :class="{ 'pill-active': activeSettingsTab === 'account' }"
+            :aria-selected="activeSettingsTab === 'account'"
+            @click="activeSettingsTab = 'account'"
+          >
+            <User :size="16" />
+            <span>{{ t('tabAccount') }}</span>
+          </button>
           <button 
             type="button"
             role="tab" 
@@ -545,17 +557,6 @@ onMounted(() => {
             type="button"
             role="tab" 
             class="tab-pill khmer-font" 
-            :class="{ 'pill-active': activeSettingsTab === 'audio' }"
-            :aria-selected="activeSettingsTab === 'audio'"
-            @click="activeSettingsTab = 'audio'"
-          >
-            <Headphones :size="16" />
-            <span>{{ t('tabAudio') }}</span>
-          </button>
-          <button 
-            type="button"
-            role="tab" 
-            class="tab-pill khmer-font" 
             :class="{ 'pill-active': activeSettingsTab === 'system' }"
             :aria-selected="activeSettingsTab === 'system'"
             @click="activeSettingsTab = 'system'"
@@ -563,6 +564,11 @@ onMounted(() => {
             <Sliders :size="16" />
             <span>{{ t('tabSystem') }}</span>
           </button>
+        </div>
+
+        <!-- Tab 0: Account & Institutional Plans -->
+        <div v-if="activeSettingsTab === 'account'" class="tab-pane account-pane-wrapper">
+          <AccountSettingsPane @close="closeSettings" />
         </div>
 
         <!-- Tab 1: Visual Settings -->
@@ -697,8 +703,8 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- Tab 2: Audio & Guidance Settings -->
-        <div v-if="activeSettingsTab === 'audio'" class="tab-pane audio-pane">
+        <!-- Tab 2: System, Audio & Accessibility Preferences -->
+        <div v-if="activeSettingsTab === 'system'" class="tab-pane system-pane">
           <!-- Group 1: Screen Reader & Guidance -->
           <div class="settings-group">
             <h3 class="settings-group-header khmer-font">{{ t('groupScreenReader') }}</h3>
@@ -829,10 +835,6 @@ onMounted(() => {
               </div>
             </div>
           </div>
-        </div>
-
-        <!-- Tab 3: System, Tools & OCR Settings -->
-        <div v-if="activeSettingsTab === 'system'" class="tab-pane system-pane">
           <!-- Group 1: Tactile & Guidance Tour -->
           <div class="settings-group">
             <h3 class="settings-group-header khmer-font">{{ t('groupTactile') }}</h3>
