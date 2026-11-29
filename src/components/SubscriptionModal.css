@@ -16,22 +16,64 @@
   width: 100%;
   max-width: 500px;
   max-height: 90vh;
-  background-color: var(--bg-surface, #FFFFFF);
-  background-image: url('../assets/bg-transparent.png');
-  background-repeat: repeat;
-  background-size: 360px auto;
+  background-color: #EDF5FF;
   border-radius: 24px;
-  border: none;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(199, 218, 245, 0.8);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.22);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   position: relative;
+  isolation: isolate;
+}
+
+/* Flowing Ambient Mesh Gradient Layer */
+.subscription-page-container::before {
+  content: '';
+  position: absolute;
+  inset: -35%;
+  width: 170%;
+  height: 170%;
+  background-image: 
+    radial-gradient(ellipse 65% 55% at 80% 20%, rgba(147, 197, 253, 0.65) 0%, transparent 65%),
+    radial-gradient(ellipse 65% 50% at 20% 80%, rgba(191, 219, 254, 0.6) 0%, transparent 65%),
+    radial-gradient(ellipse 60% 60% at 70% 75%, rgba(125, 211, 252, 0.45) 0%, transparent 65%),
+    linear-gradient(170deg, #F0F6FF 0%, #E3EFFF 50%, #D4E8FF 100%);
+  animation: ambientFlow 14s ease-in-out infinite alternate;
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform;
 }
 
 [data-theme="dark"] .subscription-page-container {
-  background-color: #0F172A;
-  background-image: url('../assets/bg-transparent.png');
+  background-color: #081120;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="dark"] .subscription-page-container::before {
+  background-image: 
+    radial-gradient(ellipse 65% 55% at 80% 20%, rgba(37, 99, 235, 0.4) 0%, transparent 65%),
+    radial-gradient(ellipse 65% 50% at 20% 80%, rgba(29, 78, 216, 0.35) 0%, transparent 65%),
+    radial-gradient(ellipse 60% 60% at 70% 75%, rgba(59, 130, 246, 0.3) 0%, transparent 65%),
+    linear-gradient(170deg, #0B1528 0%, #0F1E38 50%, #081120 100%);
+}
+
+@keyframes ambientFlow {
+  0% {
+    transform: translate(0, 0) scale(1) rotate(0deg);
+  }
+  50% {
+    transform: translate(-3%, -2%) scale(1.06) rotate(2.5deg);
+  }
+  100% {
+    transform: translate(2%, 3%) scale(1.03) rotate(-2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .subscription-page-container::before {
+    animation: none !important;
+  }
 }
 
 /* Modal Open/Close Transitions */
@@ -113,6 +155,8 @@
 
 /* Scrollable Body */
 .subscription-scroll-body {
+  position: relative;
+  z-index: 1;
   padding: 3rem 1.25rem 1.5rem 1.25rem;
   overflow-y: auto;
   display: flex;
@@ -171,10 +215,9 @@
   position: relative;
   padding: 0.95rem 0.5rem;
   border-radius: 16px;
-  border: none;
-  background: var(--bg-surface, rgba(255, 255, 255, 0.95));
-  backdrop-filter: blur(8px);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+  border: 1.5px solid rgba(199, 218, 245, 0.85);
+  background: linear-gradient(180deg, #FFFFFF 0%, #F5F9FF 100%);
+  box-shadow: 0 4px 14px rgba(26, 115, 232, 0.06);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -187,26 +230,68 @@
 }
 
 [data-theme="dark"] .plan-tile {
-  background: rgba(30, 41, 59, 0.88);
+  background: rgba(18, 28, 48, 0.95);
+  border-color: rgba(255, 255, 255, 0.12);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
 }
 
 .plan-tile:hover {
+  background: #EBF3FE;
+  border-color: #93C5FD;
   transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 8px 20px rgba(26, 115, 232, 0.12);
 }
 
-/* Specific Green Border for Recommend Plan */
-.plan-tile.tile-popular {
+[data-theme="dark"] .plan-tile:hover {
+  background: rgba(26, 40, 68, 0.95);
+}
+
+/* Specific Green Border for Recommend Plan (when not active) */
+.plan-tile.tile-popular:not(.tile-active) {
   border: 2px solid #16A34A !important;
 }
 
-/* Active Plan Tile: Reverted to Previous Royal Blue */
+/* Active Price Plan Box: Rich Google Blue Solid Background */
 .plan-tile.tile-active {
-  background: #2563EB !important;
+  background: linear-gradient(135deg, #1A73E8 0%, #1557BF 100%) !important;
   color: #FFFFFF !important;
-  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.35) !important;
+  border: 2px solid #1A73E8 !important;
+  box-shadow: 0 10px 24px rgba(26, 115, 232, 0.38) !important;
   transform: translateY(-2px);
+}
+
+.plan-tile.tile-active .tile-name {
+  color: #FFFFFF !important;
+  font-weight: 800;
+}
+
+.plan-tile.tile-active .tile-price {
+  color: #FFFFFF !important;
+  font-weight: 900;
+}
+
+.plan-tile.tile-active .tile-seats {
+  color: rgba(255, 255, 255, 0.92) !important;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .plan-tile.tile-active {
+  background: linear-gradient(135deg, #1A73E8 0%, #1557BF 100%) !important;
+  color: #FFFFFF !important;
+  border-color: #60A5FA !important;
+  box-shadow: 0 10px 24px rgba(26, 115, 232, 0.5) !important;
+}
+
+[data-theme="dark"] .plan-tile.tile-active .tile-name {
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] .plan-tile.tile-active .tile-price {
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] .plan-tile.tile-active .tile-seats {
+  color: rgba(255, 255, 255, 0.92) !important;
 }
 
 .popular-ribbon {
@@ -237,22 +322,22 @@
   opacity: 0.88;
 }
 
-/* Selected Plan Summary Card & Checklist (No Grey Border, Small Shadow) */
+/* Selected Plan Summary Card & Checklist (Clean Distinct Container) */
 .selected-plan-summary-card {
-  background: var(--bg-surface, rgba(255, 255, 255, 0.95));
-  backdrop-filter: blur(10px);
-  border: none;
-  border-radius: 18px;
+  background: #FFFFFF;
+  border: 1.5px solid rgba(199, 218, 245, 0.85);
+  border-radius: 20px;
   padding: 1.25rem;
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 8px 24px rgba(26, 115, 232, 0.08);
 }
 
 [data-theme="dark"] .selected-plan-summary-card {
-  background: rgba(30, 41, 59, 0.9);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  background: rgba(15, 24, 42, 0.95);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
 }
 
 .summary-card-header {
@@ -332,22 +417,23 @@
 
 .btn-sub-primary {
   width: 100%;
-  padding: 0.85rem 1rem;
-  border-radius: 12px;
+  padding: 0.9rem 1rem;
+  border-radius: 9999px;
   border: none;
-  background: #2563EB;
+  background: linear-gradient(135deg, #1A73E8 0%, #1557BF 100%);
   color: #FFFFFF;
   font-weight: 800;
   font-size: 0.95rem;
   cursor: pointer;
   font-family: inherit;
   transition: all 0.2s ease;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
+  box-shadow: 0 4px 16px rgba(26, 115, 232, 0.32);
 }
 
 .btn-sub-primary:hover {
-  background: #1D4ED8;
+  background: linear-gradient(135deg, #1765CC 0%, #0D47A1 100%);
   transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(26, 115, 232, 0.42);
 }
 
 .sub-redeem-hint {
@@ -387,6 +473,12 @@
   background-image: none !important;
   border: 2px solid #FFFF00 !important;
   box-shadow: 0 0 32px rgba(255, 255, 0, 0.25) !important;
+}
+
+[data-theme="contrast"] .subscription-page-container::before,
+[data-theme="high-contrast"] .subscription-page-container::before {
+  display: none !important;
+  animation: none !important;
 }
 
 [data-theme="contrast"] .sub-icon-btn,
