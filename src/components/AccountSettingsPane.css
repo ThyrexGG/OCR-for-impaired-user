@@ -269,3 +269,143 @@
   transform: translateX(3px);
   color: #2563EB;
 }
+
+/* ==========================================================================
+   High-Contrast Mode Overrides (WCAG AAA Compliance: Black/Yellow/White)
+   ========================================================================== */
+[data-theme="contrast"] .account-profile-card,
+[data-theme="high-contrast"] .account-profile-card {
+  background: #000000 !important;
+  border: 2px solid #FFFF00 !important;
+}
+
+[data-theme="contrast"] .profile-name,
+[data-theme="high-contrast"] .profile-name {
+  color: #FFFFFF !important;
+}
+
+[data-theme="contrast"] .profile-avatar-circle,
+[data-theme="high-contrast"] .profile-avatar-circle {
+  background: #FFFF00 !important;
+  color: #000000 !important;
+  border: 2px solid #FFFF00 !important;
+}
+
+[data-theme="contrast"] .profile-avatar-circle.avatar-school,
+[data-theme="high-contrast"] .profile-avatar-circle.avatar-school {
+  background: #00FF00 !important;
+  color: #000000 !important;
+  border: 2px solid #00FF00 !important;
+}
+
+[data-theme="contrast"] .profile-plan-badge,
+[data-theme="high-contrast"] .profile-plan-badge {
+  background: #000000 !important;
+  color: #FFFF00 !important;
+  border: 1.5px solid #FFFF00 !important;
+}
+
+[data-theme="contrast"] .profile-plan-badge.badge-school-active,
+[data-theme="high-contrast"] .profile-plan-badge.badge-school-active {
+  background: #000000 !important;
+  color: #00FF00 !important;
+  border: 1.5px solid #00FF00 !important;
+}
+
+[data-theme="contrast"] .redeem-hint-label,
+[data-theme="high-contrast"] .redeem-hint-label {
+  color: #FFFFFF !important;
+}
+
+[data-theme="contrast"] .school-code-input,
+[data-theme="high-contrast"] .school-code-input {
+  background: #000000 !important;
+  color: #FFFFFF !important;
+  border: 2px solid #FFFFFF !important;
+}
+
+[data-theme="contrast"] .school-code-input::placeholder,
+[data-theme="high-contrast"] .school-code-input::placeholder {
+  color: #CCCCCC !important;
+}
+
+[data-theme="contrast"] .school-code-input:focus,
+[data-theme="high-contrast"] .school-code-input:focus {
+  border-color: #FFFF00 !important;
+  outline: none;
+}
+
+[data-theme="contrast"] .btn-redeem-submit,
+[data-theme="high-contrast"] .btn-redeem-submit {
+  background: #FFFF00 !important;
+  color: #000000 !important;
+  border: 2px solid #FFFF00 !important;
+  font-weight: 800 !important;
+}
+
+[data-theme="contrast"] .btn-redeem-submit:hover,
+[data-theme="high-contrast"] .btn-redeem-submit:hover {
+  background: #FFFFFF !important;
+  color: #000000 !important;
+  border-color: #FFFFFF !important;
+}
+
+[data-theme="contrast"] .redeem-feedback.feedback-success,
+[data-theme="high-contrast"] .redeem-feedback.feedback-success {
+  background: #000000 !important;
+  color: #00FF00 !important;
+  border: 1.5px solid #00FF00 !important;
+}
+
+[data-theme="contrast"] .redeem-feedback.feedback-error,
+[data-theme="high-contrast"] .redeem-feedback.feedback-error {
+  background: #000000 !important;
+  color: #FF5555 !important;
+  border: 1.5px solid #FF5555 !important;
+}
+
+[data-theme="contrast"] .license-seat-pill,
+[data-theme="high-contrast"] .license-seat-pill {
+  color: #00FF00 !important;
+}
+
+[data-theme="contrast"] .btn-unlink-action,
+[data-theme="high-contrast"] .btn-unlink-action {
+  color: #FF5555 !important;
+  border-color: #FF5555 !important;
+  background: #000000 !important;
+}
+
+[data-theme="contrast"] .subscription-plan-btn,
+[data-theme="high-contrast"] .subscription-plan-btn {
+  border: 2px solid #FFFFFF !important;
+  background: #000000 !important;
+}
+
+[data-theme="contrast"] .subscription-plan-btn:hover,
+[data-theme="high-contrast"] .subscription-plan-btn:hover {
+  border-color: #FFFF00 !important;
+  background: #111111 !important;
+}
+
+[data-theme="contrast"] .plan-btn-icon-circle,
+[data-theme="high-contrast"] .plan-btn-icon-circle {
+  background: #FFFF00 !important;
+  color: #000000 !important;
+  border: 2px solid #FFFF00 !important;
+}
+
+[data-theme="contrast"] .plan-crown-icon,
+[data-theme="high-contrast"] .plan-crown-icon {
+  color: #000000 !important;
+}
+
+[data-theme="contrast"] .plan-btn-title,
+[data-theme="high-contrast"] .plan-btn-title {
+  color: #FFFFFF !important;
+}
+
+[data-theme="contrast"] .plan-btn-arrow,
+[data-theme="high-contrast"] .plan-btn-arrow {
+  color: #FFFF00 !important;
+}

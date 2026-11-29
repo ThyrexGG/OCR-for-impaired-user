@@ -105,129 +105,129 @@ const handleGoRedeem = () => {
 
 <template>
   <Teleport to="body">
-    <div v-if="isOpen" class="subscription-page-backdrop" role="dialog" aria-modal="true" aria-labelledby="sub-title">
-    <div class="subscription-page-container khmer-font">
-      <!-- FLOATING CORNER ACTIONS (No Top Nav Bar) -->
-      <div class="sub-floating-nav">
-        <button 
-          type="button" 
-          class="sub-icon-btn" 
-          @click="handleClose"
-          :aria-label="currentLang === 'km' ? 'ត្រឡប់ក្រោយ' : 'Go back'"
-        >
-          <ArrowLeft :size="20" />
-        </button>
-
-        <button 
-          type="button" 
-          class="sub-icon-btn" 
-          @click="handleClose"
-          :aria-label="t('closeSettings')"
-        >
-          <X :size="22" />
-        </button>
-      </div>
-
-      <!-- MAIN SCROLLABLE CONTENT -->
-      <div class="subscription-scroll-body">
-        <!-- BRAND LOGO IN BODY -->
-        <div class="sub-body-brand">
-          <img :src="songkhemLogoUrl" alt="SongKhem" class="sub-body-logo" />
-        </div>
-
-        <div class="subscription-hero-header">
-          <h2 id="sub-title" class="sub-hero-title">{{ t('netflixHeading') }}</h2>
-          <p class="sub-hero-desc">{{ t('netflixSubheading') }}</p>
-        </div>
-
-        <!-- PLAN SELECTOR TILES (Green Theme for Selected Plan) -->
-        <div class="plan-tiles-carousel" role="radiogroup" aria-label="Plans">
-          <button
-            v-for="plan in plans"
-            :key="plan.id"
-            type="button"
-            class="plan-tile"
-            :class="{ 'tile-active': selectedPlanId === plan.id, 'tile-popular': plan.isPopular }"
-            role="radio"
-            :aria-checked="selectedPlanId === plan.id"
-            @click="selectPlan(plan.id)"
-          >
-            <!-- Recommend Badge -->
-            <div v-if="plan.isPopular" class="popular-ribbon">
-              {{ t('planRecommendBadge') }}
-            </div>
-
-            <div class="tile-name">{{ plan.name }}</div>
-            <div class="tile-price">{{ currentLang === 'km' && plan.priceKm ? plan.priceKm : `${plan.price}/mo` }}</div>
-            <div class="tile-seats">{{ currentLang === 'km' ? plan.seatsLabelKm : plan.seatsLabel }}</div>
-            
-            <div v-if="selectedPlanId === plan.id" class="tile-check-circle">
-              <Check :size="14" />
-            </div>
-          </button>
-        </div>
-
-        <!-- SELECTED PLAN DETAILS (Clean Card + Benefits List in Green) -->
-        <div class="selected-plan-summary-card">
-          <div class="summary-card-header">
-            <div class="summary-plan-badge">
-              <span class="summary-plan-name">{{ selectedPlan.name }}</span>
-              <span class="summary-plan-target">{{ currentLang === 'km' ? selectedPlan.audienceKm : selectedPlan.audience }}</span>
-            </div>
-            <div class="summary-plan-price">
-              {{ currentLang === 'km' && selectedPlan.priceKm ? selectedPlan.priceKm : `${selectedPlan.price}/mo` }}
-            </div>
-          </div>
-
-          <div class="summary-features-list">
-            <div class="summary-feature-item">
-              <div class="feature-check-circle">
-                <Check :size="13" />
-              </div>
-              <span class="feature-text">{{ currentLang === 'km' ? `${selectedPlan.seatsLabelKm} (សម្រាប់សិស្ស និងគ្រូ)` : `${selectedPlan.seatsLabel} (for students & teachers)` }}</span>
-            </div>
-            <div class="summary-feature-item">
-              <div class="feature-check-circle">
-                <Check :size="13" />
-              </div>
-              <span class="feature-text">{{ currentLang === 'km' ? 'ស្កេន និងផ្ទុកឯកសារដោយគ្មានដែនកំណត់' : 'High usage limits for text scanning & imports' }}</span>
-            </div>
-            <div class="summary-feature-item">
-              <div class="feature-check-circle">
-                <Check :size="13" />
-              </div>
-              <span class="feature-text">{{ currentLang === 'km' ? 'សំឡេងអានខ្មែរ Neural ច្បាស់កម្រិតខ្ពស់' : 'High quality Khmer neural speech (TTS)' }}</span>
-            </div>
-            <div class="summary-feature-item">
-              <div class="feature-check-circle">
-                <Check :size="13" />
-              </div>
-              <span class="feature-text">{{ currentLang === 'km' ? 'សង្ខេបឯកសារ និងពន្យល់វាក្យសព្ទដោយ AI' : 'AI document summaries & Khmer word explanations' }}</span>
-            </div>
-            <div class="summary-feature-item">
-              <div class="feature-check-circle">
-                <Check :size="13" />
-              </div>
-              <span class="feature-text">{{ currentLang === 'km' ? 'ប្រើប្រាស់លើទូរស័ព្ទ កុំព្យូទ័រ និង Tablet' : 'Access on phone, tablet, and computer' }}</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- ACTION FOOTER -->
-        <div class="subscription-footer-action">
-          <button type="button" class="btn-sub-primary" @click="handleCta">
-            {{ selectedPlanId === 'enterprise' ? t('planContactBtn') : `${t('planSelectBtn')} (${selectedPlan.name})` }}
-          </button>
-
-          <p class="sub-redeem-hint">
-            <span>{{ currentLang === 'km' ? 'មានកូដពីសាលារៀនរបស់អ្នករួចហើយ?' : 'Already have a school access code?' }}</span>
-            <button type="button" class="btn-inline-redeem" @click="handleGoRedeem">
-              {{ currentLang === 'km' ? 'ភ្ជាប់កូដទីនេះ' : 'Redeem code here' }}
+    <Transition name="sub-modal">
+      <div v-if="isOpen" class="subscription-page-backdrop" role="dialog" aria-modal="true" aria-labelledby="sub-title">
+        <div class="subscription-page-container khmer-font">
+          <!-- FLOATING CORNER ACTIONS (No Top Nav Bar) -->
+          <div class="sub-floating-nav">
+            <button 
+              type="button" 
+              class="sub-icon-btn" 
+              @click="handleClose"
+              :aria-label="currentLang === 'km' ? 'ត្រឡប់ក្រោយ' : 'Go back'"
+            >
+              <ArrowLeft :size="20" />
             </button>
-          </p>
+
+            <button 
+              type="button" 
+              class="sub-icon-btn" 
+              @click="handleClose"
+              :aria-label="t('closeSettings')"
+            >
+              <X :size="22" />
+            </button>
+          </div>
+
+          <!-- MAIN SCROLLABLE CONTENT -->
+          <div class="subscription-scroll-body">
+            <!-- BRAND LOGO IN BODY -->
+            <div class="sub-body-brand">
+              <img :src="songkhemLogoUrl" alt="SongKhem" class="sub-body-logo" />
+            </div>
+
+            <div class="subscription-hero-header">
+              <h2 id="sub-title" class="sub-hero-title">{{ t('netflixHeading') }}</h2>
+              <p class="sub-hero-desc">{{ t('netflixSubheading') }}</p>
+            </div>
+
+            <!-- PLAN SELECTOR TILES -->
+            <div class="plan-tiles-carousel" role="radiogroup" aria-label="Plans">
+              <button
+                v-for="plan in plans"
+                :key="plan.id"
+                type="button"
+                class="plan-tile"
+                :class="{ 'tile-active': selectedPlanId === plan.id, 'tile-popular': plan.isPopular }"
+                role="radio"
+                :aria-checked="selectedPlanId === plan.id"
+                @click="selectPlan(plan.id)"
+              >
+                <!-- Recommend Badge -->
+                <div v-if="plan.isPopular" class="popular-ribbon">
+                  {{ t('planRecommendBadge') }}
+                </div>
+
+                <div class="tile-name">{{ plan.name }}</div>
+                <div class="tile-price">{{ currentLang === 'km' && plan.priceKm ? plan.priceKm : `${plan.price}/mo` }}</div>
+                <div class="tile-seats">{{ currentLang === 'km' ? plan.seatsLabelKm : plan.seatsLabel }}</div>
+              </button>
+            </div>
+
+            <!-- SELECTED PLAN DETAILS (Cross-fade swap on selection) -->
+            <Transition name="plan-swap" mode="out-in">
+              <div :key="selectedPlanId" class="selected-plan-summary-card">
+                <div class="summary-card-header">
+                  <div class="summary-plan-badge">
+                    <span class="summary-plan-name">{{ selectedPlan.name }}</span>
+                    <span class="summary-plan-target">{{ currentLang === 'km' ? selectedPlan.audienceKm : selectedPlan.audience }}</span>
+                  </div>
+                  <div class="summary-plan-price">
+                    {{ currentLang === 'km' && selectedPlan.priceKm ? selectedPlan.priceKm : `${selectedPlan.price}/mo` }}
+                  </div>
+                </div>
+
+                <div class="summary-features-list">
+                  <div class="summary-feature-item">
+                    <div class="feature-check-circle">
+                      <Check :size="13" />
+                    </div>
+                    <span class="feature-text">{{ currentLang === 'km' ? `${selectedPlan.seatsLabelKm} (សម្រាប់សិស្ស និងគ្រូ)` : `${selectedPlan.seatsLabel} (for students & teachers)` }}</span>
+                  </div>
+                  <div class="summary-feature-item">
+                    <div class="feature-check-circle">
+                      <Check :size="13" />
+                    </div>
+                    <span class="feature-text">{{ currentLang === 'km' ? 'ស្កេន និងផ្ទុកឯកសារដោយគ្មានដែនកំណត់' : 'High usage limits for text scanning & imports' }}</span>
+                  </div>
+                  <div class="summary-feature-item">
+                    <div class="feature-check-circle">
+                      <Check :size="13" />
+                    </div>
+                    <span class="feature-text">{{ currentLang === 'km' ? 'សំឡេងអានខ្មែរ Neural ច្បាស់កម្រិតខ្ពស់' : 'High quality Khmer neural speech (TTS)' }}</span>
+                  </div>
+                  <div class="summary-feature-item">
+                    <div class="feature-check-circle">
+                      <Check :size="13" />
+                    </div>
+                    <span class="feature-text">{{ currentLang === 'km' ? 'សង្ខេបឯកសារ និងពន្យល់វាក្យសព្ទដោយ AI' : 'AI document summaries & Khmer word explanations' }}</span>
+                  </div>
+                  <div class="summary-feature-item">
+                    <div class="feature-check-circle">
+                      <Check :size="13" />
+                    </div>
+                    <span class="feature-text">{{ currentLang === 'km' ? 'ប្រើប្រាស់លើទូរស័ព្ទ កុំព្យូទ័រ និង Tablet' : 'Access on phone, tablet, and computer' }}</span>
+                  </div>
+                </div>
+              </div>
+            </Transition>
+
+            <!-- ACTION FOOTER -->
+            <div class="subscription-footer-action">
+              <button type="button" class="btn-sub-primary" @click="handleCta">
+                {{ selectedPlanId === 'enterprise' ? t('planContactBtn') : `${t('planSelectBtn')} (${selectedPlan.name})` }}
+              </button>
+
+              <p class="sub-redeem-hint">
+                <span>{{ currentLang === 'km' ? 'មានកូដពីសាលារៀនរបស់អ្នករួចហើយ?' : 'Already have a school access code?' }}</span>
+                <button type="button" class="btn-inline-redeem" @click="handleGoRedeem">
+                  {{ currentLang === 'km' ? 'ភ្ជាប់កូដទីនេះ' : 'Redeem code here' }}
+                </button>
+              </p>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
-  </div>
-</Teleport>
+    </Transition>
+  </Teleport>
 </template>

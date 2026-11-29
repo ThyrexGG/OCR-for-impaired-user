@@ -27,7 +27,6 @@
   flex-direction: column;
   overflow: hidden;
   position: relative;
-  animation: subModalIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 [data-theme="dark"] .subscription-page-container {
@@ -35,22 +34,42 @@
   background-image: url('../assets/bg-transparent.png');
 }
 
-[data-theme="contrast"] .subscription-page-container {
-  background-color: #000000;
-  background-image: url('../assets/bg-transparent.png');
-  border: 2px solid #FFFF00 !important;
+/* Modal Open/Close Transitions */
+.sub-modal-enter-active,
+.sub-modal-leave-active {
+  transition: opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-@keyframes subModalIn {
-  from {
-    opacity: 0;
-    transform: scale(0.96) translateY(12px);
-  }
+.sub-modal-enter-active .subscription-page-container,
+.sub-modal-leave-active .subscription-page-container {
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
 
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
+.sub-modal-enter-from,
+.sub-modal-leave-to {
+  opacity: 0;
+}
+
+.sub-modal-enter-from .subscription-page-container,
+.sub-modal-leave-to .subscription-page-container {
+  opacity: 0;
+  transform: scale(0.95) translateY(12px);
+}
+
+/* Selected Plan Cross-Fade Transition */
+.plan-swap-enter-active,
+.plan-swap-leave-active {
+  transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.plan-swap-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.plan-swap-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
 }
 
 /* Floating Navigation Buttons (Top Left Back, Top Right Close) - No Grey Border, Soft Shadow */
@@ -218,19 +237,6 @@
   opacity: 0.88;
 }
 
-.tile-check-circle {
-  position: absolute;
-  bottom: 4px;
-  right: 4px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.35);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 /* Selected Plan Summary Card & Checklist (No Grey Border, Small Shadow) */
 .selected-plan-summary-card {
   background: var(--bg-surface, rgba(255, 255, 255, 0.95));
@@ -365,4 +371,155 @@
   font-family: inherit;
   padding: 0;
   text-decoration: underline;
+}
+
+/* ==========================================================================
+   High-Contrast Mode Overrides (WCAG AAA Compliance: Black/Yellow/White)
+   ========================================================================== */
+[data-theme="contrast"] .subscription-page-backdrop,
+[data-theme="high-contrast"] .subscription-page-backdrop {
+  background: rgba(0, 0, 0, 0.88);
+}
+
+[data-theme="contrast"] .subscription-page-container,
+[data-theme="high-contrast"] .subscription-page-container {
+  background-color: #000000 !important;
+  background-image: none !important;
+  border: 2px solid #FFFF00 !important;
+  box-shadow: 0 0 32px rgba(255, 255, 0, 0.25) !important;
+}
+
+[data-theme="contrast"] .sub-icon-btn,
+[data-theme="high-contrast"] .sub-icon-btn {
+  background: #000000 !important;
+  color: #FFFF00 !important;
+  border: 2px solid #FFFF00 !important;
+}
+
+[data-theme="contrast"] .sub-icon-btn:hover,
+[data-theme="high-contrast"] .sub-icon-btn:hover {
+  background: #FFFF00 !important;
+  color: #000000 !important;
+}
+
+[data-theme="contrast"] .sub-body-logo,
+[data-theme="high-contrast"] .sub-body-logo {
+  filter: brightness(0) invert(1);
+}
+
+[data-theme="contrast"] .sub-hero-title,
+[data-theme="high-contrast"] .sub-hero-title {
+  color: #FFFF00 !important;
+}
+
+[data-theme="contrast"] .sub-hero-desc,
+[data-theme="high-contrast"] .sub-hero-desc {
+  color: #FFFFFF !important;
+}
+
+[data-theme="contrast"] .plan-tile,
+[data-theme="high-contrast"] .plan-tile {
+  background: #000000 !important;
+  color: #FFFFFF !important;
+  border: 2px solid #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+[data-theme="contrast"] .plan-tile:hover,
+[data-theme="high-contrast"] .plan-tile:hover {
+  border-color: #FFFF00 !important;
+}
+
+[data-theme="contrast"] .plan-tile.tile-popular,
+[data-theme="high-contrast"] .plan-tile.tile-popular {
+  border: 2px solid #FFFF00 !important;
+}
+
+[data-theme="contrast"] .plan-tile.tile-active,
+[data-theme="high-contrast"] .plan-tile.tile-active {
+  background: #FFFF00 !important;
+  color: #000000 !important;
+  border: 2px solid #FFFF00 !important;
+  box-shadow: 0 0 16px rgba(255, 255, 0, 0.4) !important;
+}
+
+[data-theme="contrast"] .plan-tile.tile-active .tile-name,
+[data-theme="contrast"] .plan-tile.tile-active .tile-price,
+[data-theme="contrast"] .plan-tile.tile-active .tile-seats,
+[data-theme="high-contrast"] .plan-tile.tile-active .tile-name,
+[data-theme="high-contrast"] .plan-tile.tile-active .tile-price,
+[data-theme="high-contrast"] .plan-tile.tile-active .tile-seats {
+  color: #000000 !important;
+}
+
+[data-theme="contrast"] .popular-ribbon,
+[data-theme="high-contrast"] .popular-ribbon {
+  background: #FFFF00 !important;
+  color: #000000 !important;
+  border: 1.5px solid #000000 !important;
+  font-weight: 900 !important;
+}
+
+[data-theme="contrast"] .selected-plan-summary-card,
+[data-theme="high-contrast"] .selected-plan-summary-card {
+  background: #000000 !important;
+  border: 2px solid #FFFF00 !important;
+  box-shadow: none !important;
+}
+
+[data-theme="contrast"] .summary-card-header,
+[data-theme="high-contrast"] .summary-card-header {
+  border-bottom: 2px solid #FFFF00 !important;
+}
+
+[data-theme="contrast"] .summary-plan-name,
+[data-theme="high-contrast"] .summary-plan-name {
+  color: #FFFF00 !important;
+}
+
+[data-theme="contrast"] .summary-plan-target,
+[data-theme="high-contrast"] .summary-plan-target {
+  color: #FFFFFF !important;
+}
+
+[data-theme="contrast"] .summary-plan-price,
+[data-theme="high-contrast"] .summary-plan-price {
+  color: #FFFF00 !important;
+}
+
+[data-theme="contrast"] .feature-check-circle,
+[data-theme="high-contrast"] .feature-check-circle {
+  background: #FFFF00 !important;
+  color: #000000 !important;
+}
+
+[data-theme="contrast"] .feature-text,
+[data-theme="high-contrast"] .feature-text {
+  color: #FFFFFF !important;
+}
+
+[data-theme="contrast"] .btn-sub-primary,
+[data-theme="high-contrast"] .btn-sub-primary {
+  background: #FFFF00 !important;
+  color: #000000 !important;
+  border: 2px solid #FFFF00 !important;
+  font-weight: 900 !important;
+}
+
+[data-theme="contrast"] .btn-sub-primary:hover,
+[data-theme="high-contrast"] .btn-sub-primary:hover {
+  background: #FFFFFF !important;
+  color: #000000 !important;
+  border-color: #FFFFFF !important;
+}
+
+[data-theme="contrast"] .sub-redeem-hint,
+[data-theme="high-contrast"] .sub-redeem-hint {
+  color: #FFFFFF !important;
+}
+
+[data-theme="contrast"] .btn-inline-redeem,
+[data-theme="high-contrast"] .btn-inline-redeem {
+  color: #FFFF00 !important;
+  text-decoration: underline !important;
 }

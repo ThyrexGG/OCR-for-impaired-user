@@ -410,6 +410,22 @@
   background: transparent;
 }
 
+/* Smooth View Transition (Home / Camera <-> Upload <-> Preview) */
+.deck-fade-enter-active,
+.deck-fade-leave-active {
+  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.deck-fade-enter-from {
+  opacity: 0;
+  transform: translateY(8px) scale(0.99);
+}
+
+.deck-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-8px) scale(0.99);
+}
+
 .upload-assistant-view.is-empty-state .tactile-dropzone {
   margin: auto;
   width: 100%;
@@ -965,3 +981,101 @@
     font-size: 0.95rem;
   }
 }
+
+/* ==========================================================================
+   High-Contrast Mode Overrides (WCAG AAA Compliance: Black/Yellow/White)
+   ========================================================================== */
+[data-theme="contrast"] .tactile-dropzone,
+[data-theme="high-contrast"] .tactile-dropzone,
+[data-theme="contrast"] .upload-assistant-view.is-empty-state .tactile-dropzone,
+[data-theme="high-contrast"] .upload-assistant-view.is-empty-state .tactile-dropzone {
+  border: 2px dashed #FFFF00 !important;
+  background: #000000 !important;
+  border-radius: var(--radius-card);
+  box-shadow: 0 0 16px rgba(255, 255, 0, 0.15) !important;
+  padding: 24px 16px !important;
+}
+
+[data-theme="contrast"] .tactile-dropzone.dropzone-active,
+[data-theme="high-contrast"] .tactile-dropzone.dropzone-active {
+  border: 2px solid #FFFF00 !important;
+  background: #111111 !important;
+}
+
+[data-theme="contrast"] .dropzone-icon-circle,
+[data-theme="high-contrast"] .dropzone-icon-circle {
+  background: #000000 !important;
+  color: #FFFF00 !important;
+  border: 2px solid #FFFF00 !important;
+  display: flex !important;
+}
+
+[data-theme="contrast"] .dropzone-title,
+[data-theme="high-contrast"] .dropzone-title {
+  color: #FFFFFF !important;
+}
+
+[data-theme="contrast"] .dropzone-desc,
+[data-theme="high-contrast"] .dropzone-desc {
+  color: #CCCCCC !important;
+}
+
+[data-theme="contrast"] .btn-choose-file,
+[data-theme="high-contrast"] .btn-choose-file {
+  background: #FFFF00 !important;
+  color: #000000 !important;
+  border: 2px solid #FFFF00 !important;
+  font-weight: 800 !important;
+}
+
+[data-theme="contrast"] .btn-choose-file:hover,
+[data-theme="high-contrast"] .btn-choose-file:hover {
+  background: #FFFFFF !important;
+  color: #000000 !important;
+  border-color: #FFFFFF !important;
+}
+
+[data-theme="contrast"] .dropzone-helper-text,
+[data-theme="high-contrast"] .dropzone-helper-text {
+  color: #CCCCCC !important;
+}
+
+[data-theme="contrast"] .sample-list-item,
+[data-theme="high-contrast"] .sample-list-item {
+  background: transparent !important;
+  border: none !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+[data-theme="contrast"] .sample-list-item:hover,
+[data-theme="high-contrast"] .sample-list-item:hover,
+[data-theme="contrast"] .sample-list-item:focus-visible,
+[data-theme="high-contrast"] .sample-list-item:focus-visible {
+  border: none !important;
+  background: #111111 !important;
+  outline: none !important;
+}
+
+[data-theme="contrast"] .sample-hairline-divider,
+[data-theme="high-contrast"] .sample-hairline-divider {
+  background: rgba(255, 255, 255, 0.15) !important;
+}
+
+[data-theme="contrast"] .sample-item-category,
+[data-theme="high-contrast"] .sample-item-category {
+  background: #FFFF00 !important;
+  color: #000000 !important;
+  border: 1px solid #000000 !important;
+}
+
+[data-theme="contrast"] .sample-item-title,
+[data-theme="high-contrast"] .sample-item-title {
+  color: #FFFF00 !important;
+}
+
+[data-theme="contrast"] .sample-item-chevron,
+[data-theme="high-contrast"] .sample-item-chevron {
+  color: #FFFF00 !important;
+}
+

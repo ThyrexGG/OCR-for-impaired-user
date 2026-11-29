@@ -406,8 +406,10 @@ onMounted(() => {
             :aria-label="t('langToggleAria')"
             :title="t('langToggleAria')"
           >
-            <Languages :size="18" />
-            <span class="btn-caption font-bold">{{ t('langToggle') }}</span>
+            <Languages :size="18" class="lang-icon" />
+            <Transition name="lang-badge-swap" mode="out-in">
+              <span :key="currentLang" class="btn-caption font-bold">{{ t('langToggle') }}</span>
+            </Transition>
           </button>
 
           <!-- Help / How to Use Trigger -->
@@ -447,6 +449,16 @@ onMounted(() => {
     <!-- Tactile Accessible Bottom Navigation Bar (Hidden in dedicated Reader screen) -->
     <nav v-if="!isLoginScreen && activeMode !== 'reader'" class="bottom-nav-bar" :aria-label="t('navScan')">
       <div class="nav-bar-inner">
+        <!-- Physical Sliding Active Indicator Pill -->
+        <div 
+          class="nav-sliding-track" 
+          :class="`pos-${activeMode}`"
+          aria-hidden="true"
+        >
+          <div class="nav-sliding-pill"></div>
+          <div class="nav-sliding-spacer"></div>
+        </div>
+
         <!-- Mode 1: Camera -->
         <button
           type="button"
@@ -495,16 +507,17 @@ onMounted(() => {
     </nav>
 
     <!-- Comprehensive Accessibility Settings Modal / Sheet -->
-    <div 
-      v-if="isSettingsOpen" 
-      class="settings-modal-backdrop" 
-      v-focus-trap
-      @click.self="closeSettings" 
-      role="dialog" 
-      aria-modal="true" 
-      aria-labelledby="settings-dialog-title"
-    >
-      <div class="settings-modal-sheet glass-card">
+    <Transition name="settings-modal">
+      <div 
+        v-if="isSettingsOpen" 
+        class="settings-modal-backdrop" 
+        v-focus-trap
+        @click.self="closeSettings" 
+        role="dialog" 
+        aria-modal="true" 
+        aria-labelledby="settings-dialog-title"
+      >
+        <div class="settings-modal-sheet glass-card">
         <!-- Modal Header -->
         <div class="modal-header">
           <div 
@@ -566,13 +579,15 @@ onMounted(() => {
           </button>
         </div>
 
-        <!-- Tab 0: Account & Institutional Plans -->
-        <div v-if="activeSettingsTab === 'account'" class="tab-pane account-pane-wrapper">
-          <AccountSettingsPane @close="closeSettings" />
-        </div>
+        <!-- Settings Tab Viewport with smooth cross-fade transition -->
+        <Transition name="settings-tab-fade" mode="out-in">
+          <!-- Tab 0: Account & Institutional Plans -->
+          <div v-if="activeSettingsTab === 'account'" key="tab-account" class="tab-pane account-pane-wrapper">
+            <AccountSettingsPane @close="closeSettings" />
+          </div>
 
-        <!-- Tab 1: Visual Settings -->
-        <div v-if="activeSettingsTab === 'visual'" class="tab-pane visual-pane">
+          <!-- Tab 1: Visual Settings -->
+          <div v-else-if="activeSettingsTab === 'visual'" key="tab-visual" class="tab-pane visual-pane">
           <!-- Group 1: Themes & Contrast -->
           <div class="settings-group">
             <h3 class="settings-group-header khmer-font">{{ t('groupThemes') }}</h3>
@@ -704,7 +719,7 @@ onMounted(() => {
         </div>
 
         <!-- Tab 2: System, Audio & Accessibility Preferences -->
-        <div v-if="activeSettingsTab === 'system'" class="tab-pane system-pane">
+        <div v-else-if="activeSettingsTab === 'system'" key="tab-system" class="tab-pane system-pane">
           <!-- Group 1: Screen Reader & Guidance -->
           <div class="settings-group">
             <h3 class="settings-group-header khmer-font">{{ t('groupScreenReader') }}</h3>
@@ -1041,6 +1056,7 @@ onMounted(() => {
             </div>
           </div>
         </div>
+        </Transition>
 
         <!-- Modal Footer: Accessible Done Button -->
         <div class="modal-footer">
@@ -1056,6 +1072,7 @@ onMounted(() => {
         </div>
       </div>
     </div>
+    </Transition>
 
     <!-- Help / How to Use Modal -->
     <HelpModal v-if="isHelpOpen" @close="closeHelp" @start-tour="openGuidelines" />

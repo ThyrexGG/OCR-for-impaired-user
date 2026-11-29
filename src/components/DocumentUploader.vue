@@ -444,8 +444,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="uploader-deck glass-card" :class="{ 'deck-camera-fullscreen': activeInputTab === 'camera' }" role="region" :aria-label="t('navScan')">
-    <!-- VIEW A: LIVE GUIDED CAMERA SCANNER -->
-    <div v-if="activeInputTab === 'camera'" class="camera-assistant-view">
+    <Transition name="deck-fade" mode="out-in">
+      <!-- VIEW A: LIVE GUIDED CAMERA SCANNER -->
+      <div v-if="activeInputTab === 'camera'" key="camera-view" class="camera-assistant-view">
       <!-- Camera Permission Error Recovery Box -->
       <div v-if="cameraError" class="camera-error-box khmer-font" role="alert">
         <div class="error-icon-col">
@@ -520,8 +521,8 @@ onBeforeUnmount(() => {
     <!-- VIEW B: FILE UPLOAD DROPZONE (SURFACES.md 8: Tinted zone, solid button, no border) -->
     <div 
       v-else-if="activeInputTab === 'upload'" 
+      key="upload-view"
       class="upload-assistant-view"
-
     >
       <div 
         class="tactile-dropzone" 
@@ -624,7 +625,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- VIEW C: PREVIEW & ACTION (When a file/photo is captured) -->
-    <div v-else-if="selectedFile" class="preview-assistant-view">
+    <div v-else-if="selectedFile" key="preview-view" class="preview-assistant-view">
       <div class="preview-media-container">
         <!-- PDF Badge Preview -->
         <div v-if="previewUrl === 'pdf'" class="pdf-card-preview">
@@ -664,6 +665,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </div>
+    </Transition>
   </div>
 </template>
 
