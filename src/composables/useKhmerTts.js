@@ -1,9 +1,12 @@
 import { ref, computed, inject, onBeforeUnmount } from 'vue'
-import { APP_VOICE_FAILED_KM, isAppVoiceOnly, synthesizeTextAzureTTS, synthesizeLocalKhmerTTS } from '../services/tts'
-import { normalizeKhmerForSpeech } from '../services/khmerNormalizer'
+import { APP_VOICE_FAILED_KM, getAppVoiceFailedMessage, isAppVoiceOnly, synthesizeTextAzureTTS, synthesizeLocalKhmerTTS } from '../services/tts'
 import { CLOUD_API_AVAILABLE, cloudTts } from '../services/cloudApi'
 import { getTtsCache, setTtsCache } from '../services/cache'
 import { announcer } from '../services/announcer'
+import { currentLang } from '../services/i18n'
+import { tokenizeForReading } from '../services/readerTokenizer'
+
+export { tokenizeForReading }
 
 // Khmer TTS engine shared by the reader screens: Neural personas (Piseth, Sreymom, Sokha, Sopheap),
 // Smart Assistive Pacing, and word highlighting locked to the real audio playhead.
@@ -31,86 +34,6 @@ const safeSet = (key, value) => {
   try { localStorage.setItem(key, value) } catch (_) {}
 }
 
-// Segment a sentence into words (identical to OcrPanel.vue / TtsPanel.vue globalIndex)
-const segmentSentenceIntoWords = (sentenceText) => {
-  if (!sentenceText) return []
-  if (/[ក-៿]/.test(sentenceText) && typeof Intl !== 'undefined' && Intl.Segmenter) {
-    try {
-      const segmenter = new Intl.Segmenter('km', { granularity: 'word' })
-      const words = []
-      for (const { segment } of segmenter.segment(sentenceText)) {
-        const trimmed = segment.trim()
-        if (trimmed) words.push(trimmed)
-      }
-      if (words.length > 0) return words
-    } catch (_) {}
-  }
-  return sentenceText.split(/\s+/).filter(w => w.length > 0)
-}
-
-const computeTokenAcousticWeight = (rawToken) => {
-  const tStr = (rawToken || '').trim()
-  if (!tStr) return 0.05
-  // Pure visual separators / brackets / dashes take almost zero spoken time
-  if (/^[-‐-―=_()[\]{}"'«»/\\|+*]+$/.test(tStr)) return 0.06
-  // Clause / sentence punctuation marks correspond to brief breath pauses
-  if (/^[:;,.?!។៕]+$/.test(tStr)) return /[។៕.?!]/.test(tStr) ? 0.42 : 0.22
-  // Currency symbols spoken as words
-  if (tStr === '$' || tStr === '៛') return 1.35
-  // Expand numbers/abbreviations/compounds via Khmer normalizer so spoken length matches voice
-  const spoken = normalizeKhmerForSpeech(tStr).replace(/[^ក-៿a-zA-Z0-9]/g, '')
-  const charLen = Math.max(1, spoken.length || tStr.length)
-  let weight = Math.max(0.85, Math.pow(charLen, 0.78) * 0.62)
-  if (/[។៕.?!]$/.test(tStr)) weight += 0.38
-  return weight
-}
-
-// Tokenize text into paragraphs of words plus a cumulative acoustic timeline
-export const tokenizeForReading = (rawText) => {
-  const paragraphs = []
-  const flat = []
-  const weights = []
-  if (!rawText) return { paragraphs, tokens: flat, timeline: [] }
-
-  const rawParas = rawText.split(/\n\s*\n|\n/)
-  rawParas.forEach((paraText, pIdx) => {
-    if (!paraText.trim()) return
-    const paraStartIdx = flat.length
-    const words = []
-    const rawSentences = paraText.split(/([។៕.?!]+)/).filter(Boolean)
-    for (let i = 0; i < rawSentences.length; i += 2) {
-      const sText = (rawSentences[i] + (rawSentences[i + 1] || '')).trim()
-      if (!sText) continue
-      for (const w of segmentSentenceIntoWords(sText)) {
-        words.push({ index: flat.length, text: w, paragraphIndex: pIdx })
-        flat.push(w)
-        weights.push(computeTokenAcousticWeight(w))
-      }
-    }
-    const paraEndIdx = flat.length - 1
-    if (paraEndIdx >= paraStartIdx) {
-      // Natural pause after a numbered list item at the start of a line (e.g. "1 ." or "១ .")
-      if (/^[០-៩0-9]{1,3}\.?$/.test(flat[paraStartIdx])) {
-        weights[paraStartIdx] += 0.55
-        if (paraStartIdx + 1 <= paraEndIdx && flat[paraStartIdx + 1] === '.') {
-          weights[paraStartIdx + 1] = 0.45
-        }
-      }
-      // Full sentence line-break pause at the end of every line/paragraph
-      weights[paraEndIdx] += 0.95
-    }
-    paragraphs.push({ paragraphIndex: pIdx, words })
-  })
-
-  const totalWeight = weights.reduce((acc, w) => acc + w, 0) || 1
-  let cum = 0
-  const timeline = flat.map((w, idx) => {
-    const startFrac = cum / totalWeight
-    cum += weights[idx]
-    return { index: idx, word: w, weight: weights[idx], startFrac, endFrac: cum / totalWeight }
-  })
-  return { paragraphs, tokens: flat, timeline }
-}
 
 /**
  * Pre-warm / synthesize and cache Khmer TTS audio in the background during OCR processing.
@@ -145,8 +68,9 @@ export const prewarmKhmerTts = async (text, options = {}) => {
     }
   })()
 
+  const timeoutMs = options.timeoutMs || 30000
   try {
-    const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('TTS prewarm timeout')), 3500))
+    const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('TTS prewarm timeout')), timeoutMs))
     audioUrl = await Promise.race([synthPromise, timeoutPromise])
     if (audioUrl) {
       setTtsCache(text, cacheVariantKey, 1.0, audioUrl)
@@ -220,6 +144,7 @@ export function useKhmerTts({ getText, activeWordIndex }) {
     // Heard straight away: carry on from the same word in the new voice
     if (wasActive) {
       stop()
+      activeWordIndex.value = from
       start(from)
     }
   }
@@ -303,8 +228,11 @@ export function useKhmerTts({ getText, activeWordIndex }) {
         }
       }
 
-      // Mode A: locked to the HTML5 Audio playhead
-      if (currentAudio && Number.isFinite(currentAudio.duration) && currentAudio.duration > 0.15) {
+      // Mode A: strictly locked to the HTML5 Audio playhead
+      if (currentAudio) {
+        if (!Number.isFinite(currentAudio.duration) || currentAudio.duration <= 0.15 || currentAudio.paused || currentAudio.seeking) {
+          return
+        }
         const leadPad = Math.min(0.08, currentAudio.duration * 0.03)
         const trailPad = Math.min(0.14, currentAudio.duration * 0.04)
         const effectiveDur = Math.max(0.15, currentAudio.duration - leadPad - trailPad)
@@ -315,14 +243,16 @@ export function useKhmerTts({ getText, activeWordIndex }) {
         return
       }
 
-      // Mode B: weighted natural Khmer cadence (Web Speech fallback, or before audio metadata loads)
-      const totalWeights = tokenTimeline.value.reduce((acc, item) => acc + item.weight, 0) || 1
-      const estimatedTotalMs = (totalWeights * 195) / Math.max(0.5, rate.value)
-      const elapsedMs = performance.now() - fallbackStartTime
-      const progress = Math.min(1.0, fallbackStartOffsetFrac + elapsedMs / Math.max(400, estimatedTotalMs))
-      const matchedIdx = matchIndexForProgress(progress)
-      if (matchedIdx !== activeWordIndex.value) activeWordIndex.value = matchedIdx
-      if (progress >= 1.0 && !currentAudio) clearHighlightTimer()
+      // Mode B: only for Web Speech fallback (when window.speechSynthesis is used without HTML5 Audio)
+      if (usingSynth) {
+        const totalWeights = tokenTimeline.value.reduce((acc, item) => acc + item.weight, 0) || 1
+        const estimatedTotalMs = (totalWeights * 195) / Math.max(0.5, rate.value)
+        const elapsedMs = performance.now() - fallbackStartTime
+        const progress = Math.min(1.0, fallbackStartOffsetFrac + elapsedMs / Math.max(400, estimatedTotalMs))
+        const matchedIdx = matchIndexForProgress(progress)
+        if (matchedIdx !== activeWordIndex.value) activeWordIndex.value = matchedIdx
+        if (progress >= 1.0) clearHighlightTimer()
+      }
     }, 30)
   }
 
@@ -363,7 +293,7 @@ export function useKhmerTts({ getText, activeWordIndex }) {
     stop()
     // Testing switch "songKHEM voice only": never hand the document to the browser's voice
     if (isAppVoiceOnly()) {
-      speakAccessibility(APP_VOICE_FAILED_KM)
+      speakAccessibility(getAppVoiceFailedMessage(currentLang?.value))
       return
     }
     isSpeaking.value = true
@@ -433,8 +363,11 @@ export function useKhmerTts({ getText, activeWordIndex }) {
     stop()
     isSpeaking.value = true
     isPaused.value = false
+    activeWordIndex.value = startIndex
     triggerHaptic([60, 40])
-    speakAccessibility('ចាប់ផ្តើមអាន...', false)
+    if (startIndex === 0) {
+      speakAccessibility('ចាប់ផ្តើមអាន...', false)
+    }
 
     try {
       const voiceName = selectedVoiceName.value
@@ -471,8 +404,10 @@ export function useKhmerTts({ getText, activeWordIndex }) {
       if (currentAudio !== unlockedAudio) return
 
       // Let the control label / announcement that led here finish before the document voice begins
-      await announcer.whenSilent()
-      if (currentAudio !== unlockedAudio) return
+      if (startIndex === 0) {
+        await announcer.whenSilent()
+        if (currentAudio !== unlockedAudio) return
+      }
 
       unlockedAudio.onloadedmetadata = () => {
         if (Number.isFinite(unlockedAudio.duration) && unlockedAudio.duration > 0) audioDuration.value = unlockedAudio.duration
@@ -484,13 +419,38 @@ export function useKhmerTts({ getText, activeWordIndex }) {
         stop()
         speakAccessibility('ការអានអត្ថបទបានបញ្ចប់')
       }
-      await unlockedAudio.play()
+
       // A skip tapped while the voice was still being synthesized wins over the original start
       const target = pendingSeekIndex !== null ? pendingSeekIndex : startIndex
-      startHighlighting(target)
 
-      // Jump to the requested word once the audio clock is running
-      if (target > 0) seekToWord(target)
+      // Wait for audio metadata so duration is known and seeking can happen cleanly
+      if (!Number.isFinite(unlockedAudio.duration) || unlockedAudio.duration <= 0.15) {
+        await new Promise((resolve) => {
+          const onMeta = () => {
+            unlockedAudio.removeEventListener('loadedmetadata', onMeta)
+            resolve()
+          }
+          unlockedAudio.addEventListener('loadedmetadata', onMeta, { once: true })
+          setTimeout(resolve, 800)
+        })
+      }
+
+      if (currentAudio !== unlockedAudio) return
+
+      if (Number.isFinite(unlockedAudio.duration) && unlockedAudio.duration > 0) {
+        audioDuration.value = unlockedAudio.duration
+      }
+
+      // If resuming/starting from a specific word, seek BEFORE playing so audio doesn't start at 0:00
+      if (target > 0) {
+        const seekTime = audioTimeForWord(unlockedAudio, target)
+        if (seekTime !== null && seekTime > 0) {
+          unlockedAudio.currentTime = seekTime
+        }
+      }
+
+      await unlockedAudio.play()
+      startHighlighting(target)
     } catch (error) {
       console.error('Neural Khmer TTS error, falling back to Web Speech:', error)
       isSpeaking.value = false

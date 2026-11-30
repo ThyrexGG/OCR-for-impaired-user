@@ -95,8 +95,11 @@ const startCamera = async () => {
   } catch (error) {
     console.warn('Camera access error:', error)
     isCameraActive.value = false
-    cameraError.value = t('cameraPermissionDenied')
-    speakAccessibility(t('cameraPermissionDenied'))
+    const isNotFound = error?.name === 'NotFoundError' || error?.name === 'DevicesNotFoundError'
+    cameraError.value = isNotFound
+      ? (currentLang.value === 'km' ? 'រកមិនឃើញឧបករណ៍កាមេរ៉ាលើឧបករណ៍របស់អ្នកទេ' : 'No camera hardware found on this device')
+      : t('cameraPermissionDenied')
+    speakAccessibility(cameraError.value)
   }
 }
 
@@ -365,6 +368,23 @@ const processFile = (file) => {
     return
   }
 
+  const MAX_FILE_SIZE = 30 * 1024 * 1024
+  if (file.size > MAX_FILE_SIZE) {
+    const sizeMsg = currentLang.value === 'km' 
+      ? 'ទំហំឯកសារធំពេក (លើសពី ៣០ MB)។ សូមជ្រើសរើសឯកសារតូចជាងនេះ។'
+      : 'File is too large (over 30 MB). Please choose a smaller file.'
+    speakAccessibility(sizeMsg)
+    return
+  }
+
+  if (file.size === 0) {
+    const emptyMsg = currentLang.value === 'km'
+      ? 'ឯកសារនេះទទេស្អាត។ សូមជ្រើសរើសឯកសារផ្សេង។'
+      : 'This file is empty. Please select a valid document.'
+    speakAccessibility(emptyMsg)
+    return
+  }
+
   selectedFile.value = file
   if (isPdf) {
     previewUrl.value = 'pdf'
@@ -424,8 +444,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="uploader-deck glass-card" :class="{ 'deck-camera-fullscreen': activeInputTab === 'camera' }" role="region" :aria-label="t('navScan')">
-    <!-- VIEW A: LIVE GUIDED CAMERA SCANNER -->
-    <div v-if="activeInputTab === 'camera'" class="camera-assistant-view">
+    <Transition name="deck-fade" mode="out-in">
+      <!-- VIEW A: LIVE GUIDED CAMERA SCANNER -->
+      <div v-if="activeInputTab === 'camera'" key="camera-view" class="camera-assistant-view">
       <!-- Camera Permission Error Recovery Box -->
       <div v-if="cameraError" class="camera-error-box khmer-font" role="alert">
         <div class="error-icon-col">
@@ -500,8 +521,8 @@ onBeforeUnmount(() => {
     <!-- VIEW B: FILE UPLOAD DROPZONE (SURFACES.md 8: Tinted zone, solid button, no border) -->
     <div 
       v-else-if="activeInputTab === 'upload'" 
+      key="upload-view"
       class="upload-assistant-view"
-
     >
       <div 
         class="tactile-dropzone" 
@@ -604,7 +625,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- VIEW C: PREVIEW & ACTION (When a file/photo is captured) -->
-    <div v-else-if="selectedFile" class="preview-assistant-view">
+    <div v-else-if="selectedFile" key="preview-view" class="preview-assistant-view">
       <div class="preview-media-container">
         <!-- PDF Badge Preview -->
         <div v-if="previewUrl === 'pdf'" class="pdf-card-preview">
@@ -644,6 +665,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </div>
+    </Transition>
   </div>
 </template>
 

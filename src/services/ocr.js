@@ -1,7 +1,7 @@
 import Tesseract from 'tesseract.js'
 import * as pdfjsLib from 'pdfjs-dist'
 import { CLOUD_API_AVAILABLE, cloudOcr } from './cloudApi'
-import { ScanError } from './scanErrors'
+import { ScanError, classifyScanError } from './scanErrors'
 import {
   preprocessImageForKhmerOcr,
   postProcessKhmerOcr,
@@ -93,10 +93,9 @@ export const detectTextTesseract = async (fileOrBlob, onProgress) => {
     return text
   } catch (error) {
     console.error('Tesseract OCR Execution Error:', error)
-    if (error.message && error.message.includes('មិនអាច')) {
-      throw error
-    }
-    throw error instanceof ScanError ? error : new ScanError('bad_file', error.message)
+    if (error instanceof ScanError) throw error
+    const kind = classifyScanError(error)
+    throw new ScanError(kind, error?.message)
   }
 }
 
@@ -204,9 +203,10 @@ export const extractTextFromPdf = async (file, onProgress) => {
     let extractedText = ''
 
     // First attempt: Extract direct digital text stream from pages with layout awareness
-    for (let pageNum = 1; pageNum <= Math.min(numPages, 10); pageNum++) {
+    const targetPages = Math.min(numPages, 10)
+    for (let pageNum = 1; pageNum <= targetPages; pageNum++) {
       if (onProgress) {
-        onProgress(Math.round((pageNum / Math.min(numPages, 10)) * 40))
+        onProgress(Math.round((pageNum / targetPages) * 90))
       }
       const page = await pdfDoc.getPage(pageNum)
       const textContent = await page.getTextContent()
@@ -419,6 +419,9 @@ export const extractDocumentText = async (file, config = {}, onProgress) => {
     try {
       return await detectTextGoogleVision(file, config.googleApiKey, config.googleEndpoint)
     } catch (gvErr) {
+      if (classifyScanError(gvErr) === 'offline') {
+        throw gvErr instanceof ScanError ? gvErr : new ScanError('offline')
+      }
       // If cloud Google Vision is unconfigured or unreachable, seamlessly fall back to enhanced Khmer Tesseract
       console.warn('Google Vision unavailable, falling back to enhanced Khmer Tesseract:', gvErr?.message)
       return await detectTextTesseract(file, onProgress)

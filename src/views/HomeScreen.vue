@@ -1,16 +1,13 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, inject, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
-import { 
-  ArrowLeft, Sparkles, BookOpen, FileCheck2, Cpu, Zap, 
-  Camera, ArrowRight, Eye, Play, Volume2,
-  Upload, RefreshCw, AlertCircle, CheckCircle2, FileText
-} from 'lucide-vue-next'
+import { Camera, AlertCircle, RotateCcw } from 'lucide-vue-next'
 import DocumentUploader from '../components/DocumentUploader.vue'
 import DocumentReader from '../components/DocumentReader.vue'
 import UserHistory from '../components/UserHistory.vue'
 import AppToast from '../components/AppToast.vue'
 import { ocrService } from '../services/ocrService'
+import { getScanError } from '../services/scanErrors'
 import { clearOcrCache } from '../services/cache'
 import { startWaitingCue, stopWaitingCue } from '../services/waitingCue'
 import { announcer } from '../services/announcer'
@@ -20,6 +17,7 @@ import { t, currentLang } from '../services/i18n'
 import { tp } from '../services/talkback'
 import { sampleLibrary } from '../services/sampleDocs'
 import { prewarmKhmerTts } from '../composables/useKhmerTts'
+import { useSwipeNav } from '../composables/useSwipeNav'
 
 
 const router = useRouter()
@@ -62,8 +60,26 @@ const originMode = ref('scan')
 const isProcessing = ref(false)
 const isLongProcessing = ref(false)
 const ocrProgress = ref(0)
+const progressStage = ref('scanning') // 'scanning' | 'extracting' | 'preparing_reader' | 'ready'
 let processingTimeoutId = null
 let processingTickId = null
+let prewarmProgressInterval = null
+
+const progressStageLabel = computed(() => {
+  const isKm = currentLang.value === 'km'
+  switch (progressStage.value) {
+    case 'scanning':
+      return isKm ? 'កំពុងស្កេន និងអានឯកសារ...' : 'Scanning document...'
+    case 'extracting':
+      return isKm ? 'កំពុងស្រង់អត្ថបទ...' : 'Extracting text...'
+    case 'preparing_reader':
+      return isKm ? 'កំពុងរៀបចំសំឡេងអាន...' : 'Preparing audio reader...'
+    case 'ready':
+      return isKm ? 'រួចរាល់!' : 'Ready!'
+    default:
+      return isKm ? 'កំពុងដំណើរការ...' : 'Processing...'
+  }
+})
 
 // While a scan runs, say so now and then: a user who cannot see the spinner has no other way
 // to tell "working" from "stuck".
@@ -71,10 +87,18 @@ const clearProcessingTimers = () => {
   stopWaitingCue()
   clearTimeout(processingTimeoutId)
   clearInterval(processingTickId)
+  if (prewarmProgressInterval) {
+    clearInterval(prewarmProgressInterval)
+    prewarmProgressInterval = null
+  }
   processingTimeoutId = null
   processingTickId = null
 }
-const ocrError = ref(null)
+const ocrErrorKind = ref(null)
+const ocrError = computed(() => {
+  if (!ocrErrorKind.value) return null
+  return getScanError(ocrErrorKind.value, currentLang.value)
+})
 
 const extractedText = ref('')
 const selectedFileName = ref('')
@@ -205,7 +229,7 @@ const onFileSelected = async (file) => {
   selectedFileName.value = file.name
   selectedFile.value = file
   extractedText.value = ''
-  ocrError.value = null
+  ocrErrorKind.value = null
   isCached.value = false
   addToast({ message: currentLang.value === 'km' ? 'បានជ្រើសរើសឯកសារ' : 'File selected', type: 'info' })
   await handleTriggerOcr()
@@ -215,7 +239,7 @@ const onClearFile = () => {
   selectedFileName.value = ''
   selectedFile.value = null
   extractedText.value = ''
-  ocrError.value = null
+  ocrErrorKind.value = null
   isCached.value = false
   isProcessing.value = false
 }
@@ -227,7 +251,7 @@ const handleTriggerOcr = async () => {
     originMode.value = activeMode.value
   }
   
-  ocrError.value = null
+  ocrErrorKind.value = null
   isLongProcessing.value = false
   isProcessing.value = true
   haptics.pulse('shutter')
@@ -253,27 +277,52 @@ const handleTriggerOcr = async () => {
     date: currentLang.value === 'km' ? 'ថ្ងៃនេះ' : 'Today'
   })
 
-  ocrProgress.value = 0
+  ocrProgress.value = 5
+  progressStage.value = 'scanning'
   const result = await ocrService.recognize(selectedFile.value, {
     onProgress: (p) => {
-      ocrProgress.value = Math.min(85, Math.round(p * 0.85))
+      const mapped = Math.min(70, 5 + Math.round((p / 100) * 65))
+      if (mapped > ocrProgress.value) ocrProgress.value = mapped
     }
   })
 
   if (result.ok) {
     const { text, cached, wordsCount } = result.data
-    ocrProgress.value = 90
+    progressStage.value = 'extracting'
+    ocrProgress.value = Math.max(ocrProgress.value, 75)
 
-    // Pre-warm Khmer TTS voice synthesis and cache during the loading screen
-    // This eliminates the 2-5s delay and 9:00 placeholder artifact upon reaching Reader mode
-    try {
-      await prewarmKhmerTts(text)
-    } catch (_) {}
+    if (cached) {
+      ocrProgress.value = 95
+    } else {
+      // Pre-warm Khmer TTS voice synthesis and cache during the loading screen
+      // Keeps progress smooth and eliminates waiting once the Reader screen opens
+      progressStage.value = 'preparing_reader'
+      ocrProgress.value = Math.max(ocrProgress.value, 80)
+
+      prewarmProgressInterval = setInterval(() => {
+        if (ocrProgress.value < 96) {
+          ocrProgress.value += 1
+        }
+      }, 350)
+
+      try {
+        await prewarmKhmerTts(text, { timeoutMs: 30000 })
+      } catch (_) {}
+
+      if (prewarmProgressInterval) {
+        clearInterval(prewarmProgressInterval)
+        prewarmProgressInterval = null
+      }
+    }
+
+    progressStage.value = 'ready'
+    ocrProgress.value = 100
+    // Visual hold on 100% so the Apple track fills smoothly and the green checkmark registers
+    await new Promise((r) => setTimeout(r, 450))
 
     clearProcessingTimers()
     isProcessing.value = false
     isLongProcessing.value = false
-    ocrProgress.value = 100
 
     if (isAppendingPage.value && extractedText.value) {
       pageCounter.value++
@@ -341,11 +390,14 @@ const handleTriggerOcr = async () => {
     if (idx !== -1) historyList.value.splice(idx, 1)
 
     ocrProgress.value = 0
-    ocrError.value = result.error.message
+    progressStage.value = 'scanning'
+    ocrErrorKind.value = result.error.kind || 'unknown'
     haptics.pulse('error')
-    // What went wrong, then what to do, each sentence on its own so all of it comes from the voice pack
-    const { title, say } = result.error
-    speakAccessibility(title ? [title, ...say.split('។').map((part) => part.trim()).filter(Boolean)] : result.error.message)
+    const errObj = ocrError.value || result.error
+    const spoken = currentLang.value === 'km'
+      ? (errObj.title ? [errObj.title, ...errObj.say.split('។').map((part) => part.trim()).filter(Boolean)] : [errObj.message])
+      : (errObj.title ? [errObj.title, ...errObj.say.split('.').map((part) => part.trim()).filter(Boolean)] : [errObj.message])
+    speakAccessibility(spoken)
     nextTick(() => {
       scanAgainErrorBtnRef.value?.focus()
     })
@@ -364,7 +416,7 @@ const onFileSelectedFromHistory = async (file) => {
 const onLoadHistoryItem = (item) => {
   selectedFileName.value = item.name
   extractedText.value = item.text
-  ocrError.value = null
+  ocrErrorKind.value = null
   isCached.value = !!item.cached
   addToast({ message: currentLang.value === 'km' ? 'បានបើកឯកសារ' : 'Opened', type: 'info' })
   if (activeMode.value && activeMode.value !== 'reader') {
@@ -376,7 +428,7 @@ const onLoadHistoryItem = (item) => {
 const onQuickPlayHistoryItem = (item) => {
   selectedFileName.value = item.name
   extractedText.value = item.text
-  ocrError.value = null
+  ocrErrorKind.value = null
   isCached.value = !!item.cached
   addToast({ message: currentLang.value === 'km' ? 'កំពុងអាន' : 'Playing', type: 'info' })
   if (activeMode.value && activeMode.value !== 'reader') {
@@ -430,12 +482,17 @@ const onClearHistory = () => {
   })
 }
 
-// Scan Again from Reader / Error Screen
+// Scan Again or Retry from Error Screen / Reader
 const handleScanAgain = () => {
   triggerHaptic(40)
+  if (ocrError.value?.retry && selectedFile.value) {
+    ocrErrorKind.value = null
+    handleTriggerOcr()
+    return
+  }
   isAppendingPage.value = false
   pageCounter.value = 1
-  ocrError.value = null
+  ocrErrorKind.value = null
   selectedFile.value = null
   selectedFileName.value = ''
   extractedText.value = ''
@@ -458,112 +515,74 @@ const handleAddPage = () => {
 }
 
 // Swipe gesture navigation between Camera and Upload (Instagram-style)
-let touchStartX = 0
-let touchStartY = 0
-let touchStartTime = 0
-
-const onTouchStart = (e) => {
-  if (e.touches && e.touches.length === 1) {
-    touchStartX = e.touches[0].clientX
-    touchStartY = e.touches[0].clientY
-    touchStartTime = Date.now()
-  }
-}
-
-const onTouchEnd = (e) => {
-  if (!e.changedTouches || e.changedTouches.length !== 1) return
-  const deltaX = e.changedTouches[0].clientX - touchStartX
-  const deltaY = e.changedTouches[0].clientY - touchStartY
-  const deltaTime = Date.now() - touchStartTime
-
-  if (Math.abs(deltaX) > 40 && Math.abs(deltaX) > Math.abs(deltaY) * 1.2 && deltaTime < 700) {
-    if (deltaX < -40 && activeMode.value === 'scan') {
-      // Swiped Left on Camera -> Switch to Upload
+const { onTouchStart, onTouchEnd, onPointerDown, onPointerUp } = useSwipeNav({
+  onSwipeLeft: () => {
+    if (activeMode.value === 'scan') {
       setMode('upload')
       triggerHaptic(40)
-    } else if (deltaX > 40 && activeMode.value === 'upload') {
-      // Swiped Right on Upload -> Switch to Camera
+    }
+  },
+  onSwipeRight: () => {
+    if (activeMode.value === 'upload') {
       setMode('scan')
       triggerHaptic(40)
     }
   }
-}
-
-// Pointer drag fallback for mouse / trackpad testing
-let pointerStartX = 0
-let pointerStartY = 0
-let pointerStartTime = 0
-let isDragging = false
-
-const onPointerDown = (e) => {
-  if (e.button !== 0 || e.target.closest('button, input, a, select, textarea, [role="button"]')) return
-  pointerStartX = e.clientX
-  pointerStartY = e.clientY
-  pointerStartTime = Date.now()
-  isDragging = true
-}
-
-const onPointerUp = (e) => {
-  if (!isDragging) return
-  isDragging = false
-  const deltaX = e.clientX - pointerStartX
-  const deltaY = e.clientY - pointerStartY
-  const deltaTime = Date.now() - pointerStartTime
-
-  if (Math.abs(deltaX) > 40 && Math.abs(deltaX) > Math.abs(deltaY) * 1.2 && deltaTime < 700) {
-    if (deltaX < -40 && activeMode.value === 'scan') {
-      setMode('upload')
-      triggerHaptic(40)
-    } else if (deltaX > 40 && activeMode.value === 'upload') {
-      setMode('scan')
-      triggerHaptic(40)
-    }
-  }
-}
+})
 </script>
 
 <template>
   <div class="assistant-workspace-wrapper">
-    <!-- OCR PROGRESSION OVERLAY: Centered in the middle of the screen, minimal, no logo -->
-    <div v-if="isProcessing" class="ocr-progression-overlay" role="status" aria-live="assertive">
-      <div class="ocr-processing-card">
-        <h2 class="processing-title khmer-font">{{ t('scanningTitle') }}</h2>
-        <p class="processing-desc khmer-font">
-          {{ t('scanningDesc') }}
-        </p>
+    <!-- SIMPLE THEMED PROGRESS DIALOG (Matches reference layout with linear progress bar) -->
+    <div v-if="isProcessing" class="simple-progress-backdrop" role="status" aria-live="assertive">
+      <div class="simple-progress-dialog">
+        <!-- Dialog Title -->
+        <h2 class="simple-progress-title khmer-font">
+          {{ currentLang === 'km' ? 'សូមរង់ចាំ...' : 'Please Wait..' }}
+        </h2>
 
-        <!-- Shimmer Progress Beam -->
-        <div class="processing-beam-track" aria-hidden="true">
-          <div class="processing-beam-fill" :style="{ width: ocrProgress > 0 ? `${ocrProgress}%` : undefined }"></div>
+        <!-- Monotonic Linear Progress Bar -->
+        <div 
+          class="simple-progress-track"
+          role="progressbar"
+          :aria-valuenow="ocrProgress"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          :aria-valuetext="progressStageLabel"
+        >
+          <div 
+            class="simple-progress-fill" 
+            :style="{ width: `${ocrProgress}%` }"
+          ></div>
         </div>
-        <p v-if="ocrProgress > 0" class="khmer-font" style="margin-top: 8px; font-weight: 600; color: var(--color-brand); text-align: center;">
-          ដំណើរការ៖ {{ ocrProgress }}%
-        </p>
 
-        <!-- Timeout Awareness Warning -->
-        <div v-if="isLongProcessing" class="processing-timeout-notice khmer-font">
-          <AlertCircle :size="18" class="text-accent" />
+        <!-- Meta Row: Stage Label Left + Percentage Right -->
+        <div class="simple-progress-meta khmer-font">
+          <span class="simple-progress-stage">{{ progressStageLabel }}</span>
+          <span class="simple-progress-percent">{{ ocrProgress }}%</span>
+        </div>
+
+        <!-- Timeout Notice if unusually long -->
+        <div v-if="isLongProcessing" class="simple-progress-timeout khmer-font">
+          <AlertCircle :size="15" />
           <span>{{ t('longProcessingNotice') }}</span>
         </div>
       </div>
     </div>
 
-    <!-- OCR ERROR STATE (Human-readable tips + SCAN AGAIN button) -->
+    <!-- OCR ERROR STATE (Context-aware tips + Retry / Scan Again button) -->
     <div v-if="ocrError && !isProcessing" class="mode-container scan-mode-container" role="alert">
       <div class="ocr-error-card glass-card">
         <div class="error-glow-icon bg-danger">
           <AlertCircle :size="40" />
         </div>
-        <h2 class="error-title khmer-font">{{ t('ocrErrorTitle') }}</h2>
-        <p class="error-desc khmer-font">{{ ocrError }}</p>
+        <h2 class="error-title khmer-font">{{ ocrError.title }}</h2>
+        <p class="error-desc khmer-font">{{ ocrError.say }}</p>
 
-        <div class="error-tips-box khmer-font">
+        <div v-if="ocrError.tips && ocrError.tips.length" class="error-tips-box khmer-font">
           <h3 class="tips-heading">{{ t('tipsHeading') }}</h3>
           <ul class="tips-list">
-            <li>{{ t('tip1') }}</li>
-            <li>{{ t('tip2') }}</li>
-            <li>{{ t('tip3') }}</li>
-            <li>{{ t('tip4') }}</li>
+            <li v-for="(tip, idx) in ocrError.tips" :key="idx">{{ tip }}</li>
           </ul>
         </div>
 
@@ -572,10 +591,11 @@ const onPointerUp = (e) => {
           type="button" 
           class="btn btn-primary btn-scan-again-hero khmer-font"
           @click="handleScanAgain"
-          :aria-label="t('scanAgainBtn')"
+          :aria-label="ocrError.retry ? (currentLang === 'km' ? 'ព្យាយាមម្តងទៀត' : 'Try Again') : t('scanAgainBtn')"
         >
-          <Camera :size="24" />
-          <span>{{ t('scanAgainBtn') }}</span>
+          <RotateCcw v-if="ocrError.retry" :size="24" />
+          <Camera v-else :size="24" />
+          <span>{{ ocrError.retry ? (currentLang === 'km' ? 'ព្យាយាមម្តងទៀត' : 'Try Again') : t('scanAgainBtn') }}</span>
         </button>
       </div>
     </div>
