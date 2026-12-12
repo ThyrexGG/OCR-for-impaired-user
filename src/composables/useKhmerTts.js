@@ -347,10 +347,15 @@ export function useKhmerTts({ getText, activeWordIndex }) {
 
   const pause = () => {
     if (!isSpeaking.value) return
-    if (currentAudio) {
+    if (currentAudio && !usingSynth) {
       currentAudio.pause()
-    } else if (typeof window !== 'undefined' && window.speechSynthesis) {
-      try { window.speechSynthesis.pause() } catch (_) {}
+    }
+    if (usingSynth && typeof window !== 'undefined' && window.speechSynthesis) {
+      // Web Speech pause() waits for the current word/buffer to finish on desktop browsers;
+      // cancel immediately instead and save the current word index for seamless resume.
+      pendingSynthStart = activeWordIndex.value >= 0 ? activeWordIndex.value : 0
+      activeUtterance = null
+      try { window.speechSynthesis.cancel() } catch (_) {}
     }
     isPaused.value = true
     isSpeaking.value = false
@@ -416,12 +421,8 @@ export function useKhmerTts({ getText, activeWordIndex }) {
       triggerHaptic(40)
       return
     }
-    if (isPaused.value) {
-      if (currentAudio) {
-        currentAudio.play()
-      } else if (typeof window !== 'undefined' && window.speechSynthesis) {
-        window.speechSynthesis.resume()
-      }
+    if (isPaused.value && currentAudio && currentAudio.src) {
+      currentAudio.play()
       isPaused.value = false
       isSpeaking.value = true
       startHighlighting(activeWordIndex.value >= 0 ? activeWordIndex.value : 0)
@@ -467,12 +468,12 @@ export function useKhmerTts({ getText, activeWordIndex }) {
         setTtsCache(text, cacheVariantKey, 1.0, audioUrl)
       }
 
-      // Stopped (or restarted) while the audio was being synthesized
-      if (currentAudio !== unlockedAudio) return
+      // Stopped, paused, or restarted while the audio was being synthesized
+      if (currentAudio !== unlockedAudio || !isSpeaking.value) return
 
       // Let the control label / announcement that led here finish before the document voice begins
       await announcer.whenSilent()
-      if (currentAudio !== unlockedAudio) return
+      if (currentAudio !== unlockedAudio || !isSpeaking.value) return
 
       unlockedAudio.onloadedmetadata = () => {
         if (Number.isFinite(unlockedAudio.duration) && unlockedAudio.duration > 0) audioDuration.value = unlockedAudio.duration
@@ -485,6 +486,10 @@ export function useKhmerTts({ getText, activeWordIndex }) {
         speakAccessibility('ការអានអត្ថបទបានបញ្ចប់')
       }
       await unlockedAudio.play()
+      if (currentAudio !== unlockedAudio || !isSpeaking.value) {
+        unlockedAudio.pause()
+        return
+      }
       // A skip tapped while the voice was still being synthesized wins over the original start
       const target = pendingSeekIndex !== null ? pendingSeekIndex : startIndex
       startHighlighting(target)
@@ -493,6 +498,10 @@ export function useKhmerTts({ getText, activeWordIndex }) {
       if (target > 0) seekToWord(target)
     } catch (error) {
       console.error('Neural Khmer TTS error, falling back to Web Speech:', error)
+      if (!currentAudio || isPaused.value || !isSpeaking.value) {
+        isSpeaking.value = false
+        return
+      }
       isSpeaking.value = false
       fallbackWebSpeech(startIndex)
     }

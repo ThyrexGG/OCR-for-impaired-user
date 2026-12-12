@@ -110,24 +110,48 @@
 .processing-beam-track {
   width: 100%;
   max-width: 280px;
-  height: 6px;
+  height: 8px;
   background: rgba(37, 99, 235, 0.12);
   border-radius: 9999px;
   overflow: hidden;
-  margin-top: 6px;
+  margin-top: 10px;
+  position: relative;
+}
+
+[data-theme="dark"] .processing-beam-track {
+  background: rgba(255, 255, 255, 0.15);
 }
 
 .processing-beam-fill {
-  width: 45%;
+  width: 0%;
   height: 100%;
-  background: var(--color-accent, #2563EB);
+  background: linear-gradient(90deg, #1A73E8 0%, #2563EB 100%);
   border-radius: 9999px;
-  animation: progressPulse 1.6s infinite ease-in-out;
+  transition: width 0.15s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-@keyframes progressPulse {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(200%); }
+.processing-progress-text {
+  margin-top: 6px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-brand, #1A73E8);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme="contrast"] .processing-beam-track,
+[data-theme="high-contrast"] .processing-beam-track {
+  background: #000000 !important;
+  border: 1.5px solid #FFFF00 !important;
+}
+
+[data-theme="contrast"] .processing-beam-fill,
+[data-theme="high-contrast"] .processing-beam-fill {
+  background: #FFFF00 !important;
+}
+
+[data-theme="contrast"] .processing-progress-text,
+[data-theme="high-contrast"] .processing-progress-text {
+  color: #FFFF00 !important;
 }
 
 .processing-timeout-notice {
@@ -144,6 +168,37 @@
   font-weight: 600;
   margin-top: 4px;
   text-align: left;
+}
+
+.btn-cancel-scan {
+  margin-top: 8px;
+  padding: 8px 20px;
+  min-height: 44px;
+  border-radius: 9999px;
+  border: 1px solid var(--border-medium, rgba(15, 23, 42, 0.14));
+  background: transparent;
+  color: var(--text-secondary, #475569);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-cancel-scan:hover {
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--text-primary, #0F172A);
+}
+
+[data-theme="dark"] .btn-cancel-scan:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #F8FAFC;
+}
+
+[data-theme="contrast"] .btn-cancel-scan,
+[data-theme="high-contrast"] .btn-cancel-scan {
+  background: #000000 !important;
+  color: #FFFF00 !important;
+  border: 2px solid #FFFF00 !important;
 }
 
 /* ==========================================================================
