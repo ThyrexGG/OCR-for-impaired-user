@@ -15,17 +15,9 @@ const OCR_TIMEOUT_MS = 45000
  * @param {string} base64Image - Raw base64 (no data-url prefix)
  * @returns {Promise<string>} - Detected text (may be empty)
  */
-export const cloudOcr = async (base64Image, externalSignal) => {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    throw new ScanError('offline')
-  }
+export const cloudOcr = async (base64Image) => {
   // A stalled upload would otherwise leave the user listening to the waiting sound forever
   const controller = new AbortController()
-  const onExternalAbort = () => controller.abort()
-  if (externalSignal) {
-    if (externalSignal.aborted) controller.abort()
-    else externalSignal.addEventListener('abort', onExternalAbort, { once: true })
-  }
   const timer = setTimeout(() => controller.abort(), OCR_TIMEOUT_MS)
   try {
     const response = await fetch('/api/ocr', {
@@ -44,18 +36,8 @@ export const cloudOcr = async (base64Image, externalSignal) => {
     }
     const data = await response.json()
     return data.text || ''
-  } catch (err) {
-    if (err instanceof ScanError) throw err
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      throw new ScanError('offline')
-    }
-    if (/network|fetch|failed|disconnected|offline/i.test(String(err?.message || ''))) {
-      throw new ScanError('offline')
-    }
-    throw err
   } finally {
     clearTimeout(timer)
-    if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort)
   }
 }
 

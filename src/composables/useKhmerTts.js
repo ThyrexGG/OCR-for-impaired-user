@@ -1,9 +1,8 @@
 import { ref, computed, inject, onBeforeUnmount } from 'vue'
-import { APP_VOICE_FAILED_KM, getAppVoiceFailedMessage, isAppVoiceOnly, synthesizeTextAzureTTS, synthesizeLocalKhmerTTS } from '../services/tts'
+import { APP_VOICE_FAILED_KM, isAppVoiceOnly, synthesizeTextAzureTTS, synthesizeLocalKhmerTTS } from '../services/tts'
 import { CLOUD_API_AVAILABLE, cloudTts } from '../services/cloudApi'
 import { getTtsCache, setTtsCache } from '../services/cache'
 import { announcer } from '../services/announcer'
-import { currentLang } from '../services/i18n'
 import { tokenizeForReading } from '../services/readerTokenizer'
 
 export { tokenizeForReading }
@@ -277,15 +276,10 @@ export function useKhmerTts({ getText, activeWordIndex }) {
 
   const pause = () => {
     if (!isSpeaking.value) return
-    if (currentAudio && !usingSynth) {
+    if (currentAudio) {
       currentAudio.pause()
-    }
-    if (usingSynth && typeof window !== 'undefined' && window.speechSynthesis) {
-      // Web Speech pause() waits for the current word/buffer to finish on desktop browsers;
-      // cancel immediately instead and save the current word index for seamless resume.
-      pendingSynthStart = activeWordIndex.value >= 0 ? activeWordIndex.value : 0
-      activeUtterance = null
-      try { window.speechSynthesis.cancel() } catch (_) {}
+    } else if (typeof window !== 'undefined' && window.speechSynthesis) {
+      try { window.speechSynthesis.pause() } catch (_) {}
     }
     isPaused.value = true
     isSpeaking.value = false
@@ -298,7 +292,7 @@ export function useKhmerTts({ getText, activeWordIndex }) {
     stop()
     // Testing switch "songKHEM voice only": never hand the document to the browser's voice
     if (isAppVoiceOnly()) {
-      speakAccessibility(getAppVoiceFailedMessage(currentLang?.value))
+      speakAccessibility(APP_VOICE_FAILED_KM)
       return
     }
     isSpeaking.value = true
@@ -351,8 +345,12 @@ export function useKhmerTts({ getText, activeWordIndex }) {
       triggerHaptic(40)
       return
     }
-    if (isPaused.value && currentAudio && currentAudio.src) {
-      currentAudio.play()
+    if (isPaused.value) {
+      if (currentAudio) {
+        currentAudio.play()
+      } else if (typeof window !== 'undefined' && window.speechSynthesis) {
+        window.speechSynthesis.resume()
+      }
       isPaused.value = false
       isSpeaking.value = true
       startHighlighting(activeWordIndex.value >= 0 ? activeWordIndex.value : 0)
@@ -401,13 +399,13 @@ export function useKhmerTts({ getText, activeWordIndex }) {
         setTtsCache(text, cacheVariantKey, 1.0, audioUrl)
       }
 
-      // Stopped, paused, or restarted while the audio was being synthesized
-      if (currentAudio !== unlockedAudio || !isSpeaking.value) return
+      // Stopped (or restarted) while the audio was being synthesized
+      if (currentAudio !== unlockedAudio) return
 
       // Let the control label / announcement that led here finish before the document voice begins
       if (startIndex === 0) {
         await announcer.whenSilent()
-        if (currentAudio !== unlockedAudio || !isSpeaking.value) return
+        if (currentAudio !== unlockedAudio) return
       }
 
       unlockedAudio.onloadedmetadata = () => {
@@ -420,6 +418,7 @@ export function useKhmerTts({ getText, activeWordIndex }) {
         stop()
         speakAccessibility('ការអានអត្ថបទបានបញ្ចប់')
       }
+
       // A skip tapped while the voice was still being synthesized wins over the original start
       const target = pendingSeekIndex !== null ? pendingSeekIndex : startIndex
 
@@ -435,7 +434,7 @@ export function useKhmerTts({ getText, activeWordIndex }) {
         })
       }
 
-      if (currentAudio !== unlockedAudio || !isSpeaking.value) return
+      if (currentAudio !== unlockedAudio) return
 
       if (Number.isFinite(unlockedAudio.duration) && unlockedAudio.duration > 0) {
         audioDuration.value = unlockedAudio.duration
@@ -450,17 +449,9 @@ export function useKhmerTts({ getText, activeWordIndex }) {
       }
 
       await unlockedAudio.play()
-      if (currentAudio !== unlockedAudio || !isSpeaking.value) {
-        unlockedAudio.pause()
-        return
-      }
       startHighlighting(target)
     } catch (error) {
       console.error('Neural Khmer TTS error, falling back to Web Speech:', error)
-      if (!currentAudio || isPaused.value || !isSpeaking.value) {
-        isSpeaking.value = false
-        return
-      }
       isSpeaking.value = false
       fallbackWebSpeech(startIndex)
     }

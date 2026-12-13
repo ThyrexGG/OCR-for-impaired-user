@@ -1,15 +1,14 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, inject, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
-import { Camera, AlertCircle, RotateCcw } from 'lucide-vue-next'
+import { Camera, AlertCircle } from 'lucide-vue-next'
 import DocumentUploader from '../components/DocumentUploader.vue'
 import DocumentReader from '../components/DocumentReader.vue'
 import UserHistory from '../components/UserHistory.vue'
 import AppToast from '../components/AppToast.vue'
 import { ocrService } from '../services/ocrService'
-import { getScanError } from '../services/scanErrors'
 import { clearOcrCache } from '../services/cache'
-import { startWaitingCue, stopWaitingCue, preloadWaitingAudio, playTtsStartChime } from '../services/waitingCue'
+import { startWaitingCue, stopWaitingCue } from '../services/waitingCue'
 import { announcer } from '../services/announcer'
 import { storage, STORAGE_KEYS } from '../services/storage'
 import { haptics } from '../services/haptics'
@@ -63,9 +62,6 @@ const ocrProgress = ref(0)
 const progressStage = ref('scanning') // 'scanning' | 'extracting' | 'preparing_reader' | 'ready'
 let processingTimeoutId = null
 let processingTickId = null
-let ocrProgressTickId = null
-let activeScanController = null
-let activePendingId = null
 let prewarmProgressInterval = null
 
 const progressStageLabel = computed(() => {
@@ -90,42 +86,14 @@ const clearProcessingTimers = () => {
   stopWaitingCue()
   clearTimeout(processingTimeoutId)
   clearInterval(processingTickId)
-  clearInterval(ocrProgressTickId)
   if (prewarmProgressInterval) {
     clearInterval(prewarmProgressInterval)
     prewarmProgressInterval = null
   }
   processingTimeoutId = null
   processingTickId = null
-  ocrProgressTickId = null
 }
-
-// Allow user to cancel a slow or stuck scan at any time
-const cancelActiveScan = () => {
-  if (!isProcessing.value) return
-  if (activeScanController) {
-    activeScanController.abort()
-    activeScanController = null
-  }
-  clearProcessingTimers()
-  isProcessing.value = false
-  isLongProcessing.value = false
-  ocrProgress.value = 0
-
-  if (activePendingId) {
-    const idx = historyList.value.findIndex(i => i.id === activePendingId)
-    if (idx !== -1) historyList.value.splice(idx, 1)
-    activePendingId = null
-  }
-
-  triggerHaptic('tap')
-  speakAccessibility(currentLang.value === 'km' ? 'បានបោះបង់ការស្កេន' : 'Scan cancelled')
-}
-const ocrErrorKind = ref(null)
-const ocrError = computed(() => {
-  if (!ocrErrorKind.value) return null
-  return getScanError(ocrErrorKind.value, currentLang.value)
-})
+const ocrError = ref(null)
 
 const extractedText = ref('')
 const selectedFileName = ref('')
@@ -182,16 +150,6 @@ const addToHistory = (name, text, cached = false) => {
 }
 
 onMounted(() => {
-  // Defer fetching large waiting audio until browser is idle or user interacts
-  if (typeof window !== 'undefined') {
-    if ('requestIdleCallback' in window) {
-      window.requestIdleCallback(() => preloadWaitingAudio(), { timeout: 3000 })
-    } else {
-      setTimeout(preloadWaitingAudio, 2500)
-    }
-    window.addEventListener('pointerdown', preloadWaitingAudio, { once: true })
-  }
-
   // Load real user history from storage (Clean production state — no mock data)
   const saved = storage.getJson(STORAGE_KEYS.HISTORY, [])
   if (saved && Array.isArray(saved)) {
@@ -225,19 +183,12 @@ onMounted(() => {
       e.preventDefault()
       getPlayer()?.togglePlayback()
     } else if (e.key === 'Escape') {
-      if (isProcessing.value) {
-        cancelActiveScan()
-      } else {
-        getPlayer()?.stopPlayback()
-      }
+      getPlayer()?.stopPlayback()
     }
   }
 
   window.addEventListener('keydown', handleGlobalKeydown)
-  onBeforeUnmount(() => {
-    window.removeEventListener('keydown', handleGlobalKeydown)
-    clearProcessingTimers()
-  })
+  onBeforeUnmount(() => window.removeEventListener('keydown', handleGlobalKeydown))
 
   // Watch Hands-Free Voice Commands
   watch(lastVoiceCommand, (cmd) => {
@@ -273,18 +224,17 @@ const onFileSelected = async (file) => {
   selectedFileName.value = file.name
   selectedFile.value = file
   extractedText.value = ''
-  ocrErrorKind.value = null
+  ocrError.value = null
   isCached.value = false
   addToast({ message: currentLang.value === 'km' ? 'បានជ្រើសរើសឯកសារ' : 'File selected', type: 'info' })
   await handleTriggerOcr()
 }
 
 const onClearFile = () => {
-  clearProcessingTimers()
   selectedFileName.value = ''
   selectedFile.value = null
   extractedText.value = ''
-  ocrErrorKind.value = null
+  ocrError.value = null
   isCached.value = false
   isProcessing.value = false
 }
@@ -296,7 +246,7 @@ const handleTriggerOcr = async () => {
     originMode.value = activeMode.value
   }
   
-  ocrErrorKind.value = null
+  ocrError.value = null
   isLongProcessing.value = false
   isProcessing.value = true
   haptics.pulse('shutter')
@@ -314,10 +264,6 @@ const handleTriggerOcr = async () => {
 
   // Optimistic History item
   const pendingId = 'pending_' + Date.now()
-  activePendingId = pendingId
-  activeScanController = new AbortController()
-  const scanSignal = activeScanController.signal
-
   historyList.value.unshift({
     id: pendingId,
     name: selectedFileName.value || t('scannedDocTitle'),
@@ -328,38 +274,12 @@ const handleTriggerOcr = async () => {
 
   ocrProgress.value = 5
   progressStage.value = 'scanning'
-
-  // Smooth monotonic progress ticker while awaiting Cloud OCR / network calls
-  ocrProgressTickId = setInterval(() => {
-    if (ocrProgress.value < 70) {
-      const step = ocrProgress.value < 35 ? 3 : ocrProgress.value < 55 ? 2 : 1
-      ocrProgress.value = Math.min(70, ocrProgress.value + step)
-    }
-  }, 220)
-
   const result = await ocrService.recognize(selectedFile.value, {
-    signal: scanSignal,
     onProgress: (p) => {
       const mapped = Math.min(70, 5 + Math.round((p / 100) * 65))
       if (mapped > ocrProgress.value) ocrProgress.value = mapped
     }
   })
-
-  clearInterval(ocrProgressTickId)
-  ocrProgressTickId = null
-  activePendingId = null
-  if (activeScanController?.signal === scanSignal) {
-    activeScanController = null
-  }
-
-  // Stop scanning sound immediately the moment the API response returns
-  stopWaitingCue()
-
-  if (result.cancelled || scanSignal.aborted) {
-    const idx = historyList.value.findIndex(i => i.id === pendingId)
-    if (idx !== -1) historyList.value.splice(idx, 1)
-    return
-  }
 
   if (result.ok) {
     const { text, cached, wordsCount } = result.data
@@ -394,12 +314,6 @@ const handleTriggerOcr = async () => {
     ocrProgress.value = 100
     // Visual hold on 100% so the Apple track fills smoothly and the green checkmark registers
     await new Promise((r) => setTimeout(r, 450))
-
-    if (scanSignal.aborted || !isProcessing.value) {
-      const idx = historyList.value.findIndex(i => i.id === pendingId)
-      if (idx !== -1) historyList.value.splice(idx, 1)
-      return
-    }
 
     clearProcessingTimers()
     isProcessing.value = false
@@ -457,13 +371,9 @@ const handleTriggerOcr = async () => {
     }
     setMode('reader')
     if (isAutoReadEnabled.value) {
-      // Clean 1000ms pause with indication chime before TTS starts reading
       setTimeout(() => {
-        playTtsStartChime()
-        setTimeout(() => {
-          documentReaderRef.value?.startSpeech()
-        }, 300)
-      }, 1000)
+        documentReaderRef.value?.startSpeech()
+      }, 400)
     }
   } else {
     clearProcessingTimers()
@@ -476,13 +386,11 @@ const handleTriggerOcr = async () => {
 
     ocrProgress.value = 0
     progressStage.value = 'scanning'
-    ocrErrorKind.value = result.error.kind || 'unknown'
+    ocrError.value = result.error.message
     haptics.pulse('error')
-    const errObj = ocrError.value || result.error
-    const spoken = currentLang.value === 'km'
-      ? (errObj.title ? [errObj.title, ...errObj.say.split('។').map((part) => part.trim()).filter(Boolean)] : [errObj.message])
-      : (errObj.title ? [errObj.title, ...errObj.say.split('.').map((part) => part.trim()).filter(Boolean)] : [errObj.message])
-    speakAccessibility(spoken)
+    // What went wrong, then what to do, each sentence on its own so all of it comes from the voice pack
+    const { title, say } = result.error
+    speakAccessibility(title ? [title, ...say.split('។').map((part) => part.trim()).filter(Boolean)] : result.error.message)
     nextTick(() => {
       scanAgainErrorBtnRef.value?.focus()
     })
@@ -497,11 +405,11 @@ const onFileSelectedFromHistory = async (file) => {
   await onFileSelected(file)
 }
 
-// History & Sample Document Actions
+// History Actions
 const onLoadHistoryItem = (item) => {
   selectedFileName.value = item.name
   extractedText.value = item.text
-  ocrErrorKind.value = null
+  ocrError.value = null
   isCached.value = !!item.cached
   addToast({ message: currentLang.value === 'km' ? 'បានបើកឯកសារ' : 'Opened', type: 'info' })
   if (activeMode.value && activeMode.value !== 'reader') {
@@ -513,7 +421,7 @@ const onLoadHistoryItem = (item) => {
 const onQuickPlayHistoryItem = (item) => {
   selectedFileName.value = item.name
   extractedText.value = item.text
-  ocrErrorKind.value = null
+  ocrError.value = null
   isCached.value = !!item.cached
   addToast({ message: currentLang.value === 'km' ? 'កំពុងអាន' : 'Playing', type: 'info' })
   if (activeMode.value && activeMode.value !== 'reader') {
@@ -521,11 +429,8 @@ const onQuickPlayHistoryItem = (item) => {
   }
   setMode('reader')
   setTimeout(() => {
-    playTtsStartChime()
-    setTimeout(() => {
-      documentReaderRef.value?.startSpeech()
-    }, 250)
-  }, 400)
+    documentReaderRef.value?.startSpeech()
+  }, 300)
 }
 
 const onDeleteHistoryItem = (id) => {
@@ -570,17 +475,12 @@ const onClearHistory = () => {
   })
 }
 
-// Scan Again or Retry from Error Screen / Reader
+// Scan Again from Reader / Error Screen
 const handleScanAgain = () => {
   triggerHaptic(40)
-  if (ocrError.value?.retry && selectedFile.value) {
-    ocrErrorKind.value = null
-    handleTriggerOcr()
-    return
-  }
   isAppendingPage.value = false
   pageCounter.value = 1
-  ocrErrorKind.value = null
+  ocrError.value = null
   selectedFile.value = null
   selectedFileName.value = ''
   extractedText.value = ''
@@ -655,32 +555,25 @@ const { onTouchStart, onTouchEnd, onPointerDown, onPointerUp } = useSwipeNav({
           <AlertCircle :size="15" />
           <span>{{ t('longProcessingNotice') }}</span>
         </div>
-
-        <!-- Cancel Scan Action -->
-        <button
-          type="button"
-          class="btn-cancel-scan khmer-font"
-          @click="cancelActiveScan"
-          :aria-label="t('cancelScanBtn')"
-        >
-          {{ t('cancelScanBtn') }}
-        </button>
       </div>
     </div>
 
-    <!-- OCR ERROR STATE (Context-aware tips + Retry / Scan Again button) -->
+    <!-- OCR ERROR STATE (Human-readable tips + SCAN AGAIN button) -->
     <div v-if="ocrError && !isProcessing" class="mode-container scan-mode-container" role="alert">
       <div class="ocr-error-card glass-card">
         <div class="error-glow-icon bg-danger">
           <AlertCircle :size="40" />
         </div>
-        <h2 class="error-title khmer-font">{{ ocrError.title }}</h2>
-        <p class="error-desc khmer-font">{{ ocrError.say }}</p>
+        <h2 class="error-title khmer-font">{{ t('ocrErrorTitle') }}</h2>
+        <p class="error-desc khmer-font">{{ ocrError }}</p>
 
-        <div v-if="ocrError.tips && ocrError.tips.length" class="error-tips-box khmer-font">
+        <div class="error-tips-box khmer-font">
           <h3 class="tips-heading">{{ t('tipsHeading') }}</h3>
           <ul class="tips-list">
-            <li v-for="(tip, idx) in ocrError.tips" :key="idx">{{ tip }}</li>
+            <li>{{ t('tip1') }}</li>
+            <li>{{ t('tip2') }}</li>
+            <li>{{ t('tip3') }}</li>
+            <li>{{ t('tip4') }}</li>
           </ul>
         </div>
 
@@ -689,11 +582,10 @@ const { onTouchStart, onTouchEnd, onPointerDown, onPointerUp } = useSwipeNav({
           type="button" 
           class="btn btn-primary btn-scan-again-hero khmer-font"
           @click="handleScanAgain"
-          :aria-label="ocrError.retry ? (currentLang === 'km' ? 'ព្យាយាមម្តងទៀត' : 'Try Again') : t('scanAgainBtn')"
+          :aria-label="t('scanAgainBtn')"
         >
-          <RotateCcw v-if="ocrError.retry" :size="24" />
-          <Camera v-else :size="24" />
-          <span>{{ ocrError.retry ? (currentLang === 'km' ? 'ព្យាយាមម្តងទៀត' : 'Try Again') : t('scanAgainBtn') }}</span>
+          <Camera :size="24" />
+          <span>{{ t('scanAgainBtn') }}</span>
         </button>
       </div>
     </div>
