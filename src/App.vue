@@ -5,11 +5,12 @@ import {
   Settings, Moon, Sun, Contrast, 
   ZoomIn, ZoomOut, RotateCcw, X, Sliders, Eye, Headphones, 
   Keyboard, Sparkles, Camera, Upload, BookOpen, History, Check, HelpCircle, Languages,
-  Mic, MicOff, Vibrate, Code
+  Mic, MicOff, Vibrate, Code, User
 } from 'lucide-vue-next'
 import HelpModal from './components/HelpModal.vue'
 import FeatureGuidelines from './components/FeatureGuidelines.vue'
 import WelcomeOverlay from './components/WelcomeOverlay.vue'
+import AccountSettingsPane from './components/AccountSettingsPane.vue'
 import { currentLang, toggleLang, t } from './services/i18n'
 import { haptics } from './services/haptics'
 import { announcer } from './services/announcer'
@@ -53,7 +54,7 @@ const {
 // Active Assistant Mode: 'scan' | 'upload' | 'reader' | 'recent'
 const activeMode = ref('scan')
 const isSettingsOpen = ref(false)
-const activeSettingsTab = ref('visual') // 'visual' | 'audio' | 'system'
+const activeSettingsTab = ref('account') // 'account' | 'visual' | 'system'
 
 // OCR & Cloud Services Configuration
 const ocrEngine = ref('tesseract')
@@ -64,15 +65,22 @@ const azureVisionEndpoint = ref('')
 const azureTtsKey = ref('')
 const azureTtsEndpoint = ref('')
 
-// Hidden Developer Mode State (Alt+D or tap Logo 5 times)
+// Developer Mode State (Alt+D or explicit toggle)
 const DEV_STORAGE_KEY = 'songkhem_dev_mode'
-const isDevMode = ref(typeof window !== 'undefined' ? localStorage.getItem(DEV_STORAGE_KEY) === 'true' : false)
+if (typeof window !== 'undefined') {
+  localStorage.removeItem(DEV_STORAGE_KEY)
+}
+const isDevMode = ref(false)
 
 const toggleDevMode = (explicitState) => {
   const next = typeof explicitState === 'boolean' ? explicitState : !isDevMode.value
   isDevMode.value = next
   if (typeof window !== 'undefined') {
-    localStorage.setItem(DEV_STORAGE_KEY, String(next))
+    if (next) {
+      localStorage.setItem(DEV_STORAGE_KEY, 'true')
+    } else {
+      localStorage.removeItem(DEV_STORAGE_KEY)
+    }
   }
   triggerHaptic(60)
   const msg = next
@@ -405,8 +413,10 @@ onMounted(() => {
             :aria-label="t('langToggleAria')"
             :title="t('langToggleAria')"
           >
-            <Languages :size="18" />
-            <span class="btn-caption font-bold">{{ t('langToggle') }}</span>
+            <Languages :size="18" class="lang-icon" />
+            <Transition name="lang-badge-swap" mode="out-in">
+              <span :key="currentLang" class="btn-caption font-bold">{{ t('langToggle') }}</span>
+            </Transition>
           </button>
 
           <!-- Help / How to Use Trigger -->
@@ -446,6 +456,16 @@ onMounted(() => {
     <!-- Tactile Accessible Bottom Navigation Bar (Hidden in dedicated Reader screen) -->
     <nav v-if="!isLoginScreen && activeMode !== 'reader'" class="bottom-nav-bar" :aria-label="t('navScan')">
       <div class="nav-bar-inner">
+        <!-- Physical Sliding Active Indicator Pill -->
+        <div 
+          class="nav-sliding-track" 
+          :class="`pos-${activeMode}`"
+          aria-hidden="true"
+        >
+          <div class="nav-sliding-pill"></div>
+          <div class="nav-sliding-spacer"></div>
+        </div>
+
         <!-- Mode 1: Camera -->
         <button
           type="button"
@@ -494,28 +514,22 @@ onMounted(() => {
     </nav>
 
     <!-- Comprehensive Accessibility Settings Modal / Sheet -->
-    <div 
-      v-if="isSettingsOpen" 
-      class="settings-modal-backdrop" 
-      v-focus-trap
-      @click.self="closeSettings" 
-      role="dialog" 
-      aria-modal="true" 
-      aria-labelledby="settings-dialog-title"
-    >
-      <div class="settings-modal-sheet glass-card">
+    <Transition name="settings-modal">
+      <div 
+        v-if="isSettingsOpen" 
+        class="settings-modal-backdrop" 
+        v-focus-trap
+        @click.self="closeSettings" 
+        role="dialog" 
+        aria-modal="true" 
+        aria-labelledby="settings-dialog-title"
+      >
+        <div class="settings-modal-sheet glass-card">
         <!-- Modal Header -->
         <div class="modal-header">
-          <div 
-            class="modal-title-row" 
-            @click="handleLogoTap" 
-            data-talkback="off" 
-            title="Tap 5 times to toggle Developer options"
-            style="cursor: pointer; user-select: none;"
-          >
+          <div class="modal-title-row">
             <Sliders :size="22" class="text-accent" />
             <h2 id="settings-dialog-title" class="modal-title khmer-font">{{ t('settingsTitle') }}</h2>
-            <span v-if="isDevMode" class="dev-badge-indicator" style="font-size: 0.72rem; font-weight: 700; background: #005AC1; color: #fff; padding: 2px 8px; border-radius: 9999px; margin-left: 8px;">DEV</span>
           </div>
           <button 
             type="button" 
@@ -528,8 +542,19 @@ onMounted(() => {
           </button>
         </div>
 
-        <!-- Modal Category Tabs (3 Balanced Pillars) -->
+        <!-- Modal Category Tabs (Balanced 3 Pillars) -->
         <div class="modal-nav-tabs" role="tablist" :aria-label="t('settingsTitle')">
+          <button 
+            type="button"
+            role="tab" 
+            class="tab-pill khmer-font" 
+            :class="{ 'pill-active': activeSettingsTab === 'account' }"
+            :aria-selected="activeSettingsTab === 'account'"
+            @click="activeSettingsTab = 'account'"
+          >
+            <User :size="16" />
+            <span>{{ t('tabAccount') }}</span>
+          </button>
           <button 
             type="button"
             role="tab" 
@@ -545,17 +570,6 @@ onMounted(() => {
             type="button"
             role="tab" 
             class="tab-pill khmer-font" 
-            :class="{ 'pill-active': activeSettingsTab === 'audio' }"
-            :aria-selected="activeSettingsTab === 'audio'"
-            @click="activeSettingsTab = 'audio'"
-          >
-            <Headphones :size="16" />
-            <span>{{ t('tabAudio') }}</span>
-          </button>
-          <button 
-            type="button"
-            role="tab" 
-            class="tab-pill khmer-font" 
             :class="{ 'pill-active': activeSettingsTab === 'system' }"
             :aria-selected="activeSettingsTab === 'system'"
             @click="activeSettingsTab = 'system'"
@@ -565,8 +579,15 @@ onMounted(() => {
           </button>
         </div>
 
-        <!-- Tab 1: Visual Settings -->
-        <div v-if="activeSettingsTab === 'visual'" class="tab-pane visual-pane">
+        <!-- Settings Tab Viewport with smooth cross-fade transition -->
+        <Transition name="settings-tab-fade" mode="out-in">
+          <!-- Tab 0: Account & Institutional Plans -->
+          <div v-if="activeSettingsTab === 'account'" key="tab-account" class="tab-pane account-pane-wrapper">
+            <AccountSettingsPane @close="closeSettings" />
+          </div>
+
+          <!-- Tab 1: Visual Settings -->
+          <div v-else-if="activeSettingsTab === 'visual'" key="tab-visual" class="tab-pane visual-pane">
           <!-- Group 1: Themes & Contrast -->
           <div class="settings-group">
             <h3 class="settings-group-header khmer-font">{{ t('groupThemes') }}</h3>
@@ -697,8 +718,8 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- Tab 2: Audio & Guidance Settings -->
-        <div v-if="activeSettingsTab === 'audio'" class="tab-pane audio-pane">
+        <!-- Tab 2: System, Audio & Accessibility Preferences -->
+        <div v-else-if="activeSettingsTab === 'system'" key="tab-system" class="tab-pane system-pane">
           <!-- Group 1: Screen Reader & Guidance -->
           <div class="settings-group">
             <h3 class="settings-group-header khmer-font">{{ t('groupScreenReader') }}</h3>
@@ -829,10 +850,6 @@ onMounted(() => {
               </div>
             </div>
           </div>
-        </div>
-
-        <!-- Tab 3: System, Tools & OCR Settings -->
-        <div v-if="activeSettingsTab === 'system'" class="tab-pane system-pane">
           <!-- Group 1: Tactile & Guidance Tour -->
           <div class="settings-group">
             <h3 class="settings-group-header khmer-font">{{ t('groupTactile') }}</h3>
@@ -1039,6 +1056,7 @@ onMounted(() => {
             </div>
           </div>
         </div>
+        </Transition>
 
         <!-- Modal Footer: Accessible Done Button -->
         <div class="modal-footer">
@@ -1054,6 +1072,7 @@ onMounted(() => {
         </div>
       </div>
     </div>
+    </Transition>
 
     <!-- Help / How to Use Modal -->
     <HelpModal v-if="isHelpOpen" @close="closeHelp" @start-tour="openGuidelines" />
