@@ -9,7 +9,7 @@ import AppToast from '../components/AppToast.vue'
 import { ocrService } from '../services/ocrService'
 import { getScanError } from '../services/scanErrors'
 import { clearOcrCache } from '../services/cache'
-import { startWaitingCue, stopWaitingCue } from '../services/waitingCue'
+import { startWaitingCue, stopWaitingCue, preloadWaitingAudio, playTtsStartChime } from '../services/waitingCue'
 import { announcer } from '../services/announcer'
 import { storage, STORAGE_KEYS } from '../services/storage'
 import { haptics } from '../services/haptics'
@@ -63,6 +63,9 @@ const ocrProgress = ref(0)
 const progressStage = ref('scanning') // 'scanning' | 'extracting' | 'preparing_reader' | 'ready'
 let processingTimeoutId = null
 let processingTickId = null
+let ocrProgressTickId = null
+let activeScanController = null
+let activePendingId = null
 let prewarmProgressInterval = null
 
 const progressStageLabel = computed(() => {
@@ -87,12 +90,36 @@ const clearProcessingTimers = () => {
   stopWaitingCue()
   clearTimeout(processingTimeoutId)
   clearInterval(processingTickId)
+  clearInterval(ocrProgressTickId)
   if (prewarmProgressInterval) {
     clearInterval(prewarmProgressInterval)
     prewarmProgressInterval = null
   }
   processingTimeoutId = null
   processingTickId = null
+  ocrProgressTickId = null
+}
+
+// Allow user to cancel a slow or stuck scan at any time
+const cancelActiveScan = () => {
+  if (!isProcessing.value) return
+  if (activeScanController) {
+    activeScanController.abort()
+    activeScanController = null
+  }
+  clearProcessingTimers()
+  isProcessing.value = false
+  isLongProcessing.value = false
+  ocrProgress.value = 0
+
+  if (activePendingId) {
+    const idx = historyList.value.findIndex(i => i.id === activePendingId)
+    if (idx !== -1) historyList.value.splice(idx, 1)
+    activePendingId = null
+  }
+
+  triggerHaptic('tap')
+  speakAccessibility(currentLang.value === 'km' ? 'បានបោះបង់ការស្កេន' : 'Scan cancelled')
 }
 const ocrErrorKind = ref(null)
 const ocrError = computed(() => {
@@ -155,6 +182,16 @@ const addToHistory = (name, text, cached = false) => {
 }
 
 onMounted(() => {
+  // Defer fetching large waiting audio until browser is idle or user interacts
+  if (typeof window !== 'undefined') {
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(() => preloadWaitingAudio(), { timeout: 3000 })
+    } else {
+      setTimeout(preloadWaitingAudio, 2500)
+    }
+    window.addEventListener('pointerdown', preloadWaitingAudio, { once: true })
+  }
+
   // Load real user history from storage (Clean production state — no mock data)
   const saved = storage.getJson(STORAGE_KEYS.HISTORY, [])
   if (saved && Array.isArray(saved)) {
@@ -188,12 +225,19 @@ onMounted(() => {
       e.preventDefault()
       getPlayer()?.togglePlayback()
     } else if (e.key === 'Escape') {
-      getPlayer()?.stopPlayback()
+      if (isProcessing.value) {
+        cancelActiveScan()
+      } else {
+        getPlayer()?.stopPlayback()
+      }
     }
   }
 
   window.addEventListener('keydown', handleGlobalKeydown)
-  onBeforeUnmount(() => window.removeEventListener('keydown', handleGlobalKeydown))
+  onBeforeUnmount(() => {
+    window.removeEventListener('keydown', handleGlobalKeydown)
+    clearProcessingTimers()
+  })
 
   // Watch Hands-Free Voice Commands
   watch(lastVoiceCommand, (cmd) => {
@@ -236,6 +280,7 @@ const onFileSelected = async (file) => {
 }
 
 const onClearFile = () => {
+  clearProcessingTimers()
   selectedFileName.value = ''
   selectedFile.value = null
   extractedText.value = ''
@@ -269,6 +314,10 @@ const handleTriggerOcr = async () => {
 
   // Optimistic History item
   const pendingId = 'pending_' + Date.now()
+  activePendingId = pendingId
+  activeScanController = new AbortController()
+  const scanSignal = activeScanController.signal
+
   historyList.value.unshift({
     id: pendingId,
     name: selectedFileName.value || t('scannedDocTitle'),
@@ -279,12 +328,38 @@ const handleTriggerOcr = async () => {
 
   ocrProgress.value = 5
   progressStage.value = 'scanning'
+
+  // Smooth monotonic progress ticker while awaiting Cloud OCR / network calls
+  ocrProgressTickId = setInterval(() => {
+    if (ocrProgress.value < 70) {
+      const step = ocrProgress.value < 35 ? 3 : ocrProgress.value < 55 ? 2 : 1
+      ocrProgress.value = Math.min(70, ocrProgress.value + step)
+    }
+  }, 220)
+
   const result = await ocrService.recognize(selectedFile.value, {
+    signal: scanSignal,
     onProgress: (p) => {
       const mapped = Math.min(70, 5 + Math.round((p / 100) * 65))
       if (mapped > ocrProgress.value) ocrProgress.value = mapped
     }
   })
+
+  clearInterval(ocrProgressTickId)
+  ocrProgressTickId = null
+  activePendingId = null
+  if (activeScanController?.signal === scanSignal) {
+    activeScanController = null
+  }
+
+  // Stop scanning sound immediately the moment the API response returns
+  stopWaitingCue()
+
+  if (result.cancelled || scanSignal.aborted) {
+    const idx = historyList.value.findIndex(i => i.id === pendingId)
+    if (idx !== -1) historyList.value.splice(idx, 1)
+    return
+  }
 
   if (result.ok) {
     const { text, cached, wordsCount } = result.data
@@ -319,6 +394,12 @@ const handleTriggerOcr = async () => {
     ocrProgress.value = 100
     // Visual hold on 100% so the Apple track fills smoothly and the green checkmark registers
     await new Promise((r) => setTimeout(r, 450))
+
+    if (scanSignal.aborted || !isProcessing.value) {
+      const idx = historyList.value.findIndex(i => i.id === pendingId)
+      if (idx !== -1) historyList.value.splice(idx, 1)
+      return
+    }
 
     clearProcessingTimers()
     isProcessing.value = false
@@ -376,9 +457,13 @@ const handleTriggerOcr = async () => {
     }
     setMode('reader')
     if (isAutoReadEnabled.value) {
+      // Clean 1000ms pause with indication chime before TTS starts reading
       setTimeout(() => {
-        documentReaderRef.value?.startSpeech()
-      }, 400)
+        playTtsStartChime()
+        setTimeout(() => {
+          documentReaderRef.value?.startSpeech()
+        }, 300)
+      }, 1000)
     }
   } else {
     clearProcessingTimers()
@@ -412,7 +497,7 @@ const onFileSelectedFromHistory = async (file) => {
   await onFileSelected(file)
 }
 
-// History Actions
+// History & Sample Document Actions
 const onLoadHistoryItem = (item) => {
   selectedFileName.value = item.name
   extractedText.value = item.text
@@ -436,8 +521,11 @@ const onQuickPlayHistoryItem = (item) => {
   }
   setMode('reader')
   setTimeout(() => {
-    documentReaderRef.value?.startSpeech()
-  }, 300)
+    playTtsStartChime()
+    setTimeout(() => {
+      documentReaderRef.value?.startSpeech()
+    }, 250)
+  }, 400)
 }
 
 const onDeleteHistoryItem = (id) => {
@@ -567,6 +655,16 @@ const { onTouchStart, onTouchEnd, onPointerDown, onPointerUp } = useSwipeNav({
           <AlertCircle :size="15" />
           <span>{{ t('longProcessingNotice') }}</span>
         </div>
+
+        <!-- Cancel Scan Action -->
+        <button
+          type="button"
+          class="btn-cancel-scan khmer-font"
+          @click="cancelActiveScan"
+          :aria-label="t('cancelScanBtn')"
+        >
+          {{ t('cancelScanBtn') }}
+        </button>
       </div>
     </div>
 

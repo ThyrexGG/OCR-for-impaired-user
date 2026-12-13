@@ -16,7 +16,7 @@ import { postProcessKhmerOcr } from './khmerOcrCorrector'
 import { getFileFingerprint, getOcrCache, setOcrCache } from './cache'
 import { CLOUD_API_AVAILABLE } from './cloudApi'
 import { t, currentLang } from './i18n'
-import { SCAN_ERRORS, classifyScanError, getScanError } from './scanErrors'
+import { SCAN_ERRORS, ScanError, classifyScanError, getScanError } from './scanErrors'
 
 // What went wrong and what to do, localized for the current interface language
 const scanFailure = (kind, lang) => {
@@ -37,6 +37,7 @@ const scanFailure = (kind, lang) => {
 }
 
 const USER_ENGINE_SETTINGS = false
+const OCR_HARD_TIMEOUT_MS = 45000
 
 class OcrService {
   /**
@@ -104,11 +105,44 @@ class OcrService {
       // Proceed without cache
     }
 
-    // 2. Execute via configured Provider (Tesseract / Azure / Google / PDF)
+    // 2. Execute via configured Provider (Tesseract / Azure / Google / PDF) with hard watchdog timeout
     const config = this.getProviderConfig()
+    const { signal: externalSignal } = options
+    const controller = new AbortController()
+    const onExternalAbort = () => controller.abort()
+
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        return { ok: false, cancelled: true }
+      }
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true })
+    }
+
+    let timeoutId = null
+    let timedOut = false
+    const timeoutPromise = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => {
+        timedOut = true
+        controller.abort()
+        reject(new ScanError('slow', 'OCR timed out'))
+      }, OCR_HARD_TIMEOUT_MS)
+    })
+
+    const cancelPromise = externalSignal
+      ? new Promise((_, reject) => {
+          externalSignal.addEventListener('abort', () => reject(new Error('USER_CANCELLED')), { once: true })
+        })
+      : null
 
     try {
-      const rawText = await extractDocumentText(file, config, options.onProgress)
+      const workPromise = extractDocumentText(file, config, options.onProgress, controller.signal)
+      const racers = cancelPromise ? [workPromise, timeoutPromise, cancelPromise] : [workPromise, timeoutPromise]
+      const rawText = await Promise.race(racers)
+
+      if (externalSignal?.aborted && !timedOut) {
+        return { ok: false, cancelled: true }
+      }
+
       const text = postProcessKhmerOcr((rawText || '').trim())
 
       if (!text) {
@@ -131,10 +165,16 @@ class OcrService {
         }
       }
     } catch (err) {
+      if (err?.message === 'USER_CANCELLED' || (externalSignal?.aborted && !timedOut)) {
+        return { ok: false, cancelled: true }
+      }
       const kind = classifyScanError(err)
       const errInfo = getScanError(kind, 'en')
       console.warn(`Scan failed (${kind}): ${errInfo.title}`, err?.message)
       return scanFailure(kind)
+    } finally {
+      clearTimeout(timeoutId)
+      if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort)
     }
   }
 }
