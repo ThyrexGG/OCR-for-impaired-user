@@ -1,7 +1,7 @@
 import Tesseract from 'tesseract.js'
 import * as pdfjsLib from 'pdfjs-dist'
 import { CLOUD_API_AVAILABLE, cloudOcr } from './cloudApi'
-import { ScanError } from './scanErrors'
+import { ScanError, classifyScanError } from './scanErrors'
 import {
   preprocessImageForKhmerOcr,
   postProcessKhmerOcr,
@@ -93,10 +93,9 @@ export const detectTextTesseract = async (fileOrBlob, onProgress) => {
     return text
   } catch (error) {
     console.error('Tesseract OCR Execution Error:', error)
-    if (error.message && error.message.includes('មិនអាច')) {
-      throw error
-    }
-    throw error instanceof ScanError ? error : new ScanError('bad_file', error.message)
+    if (error instanceof ScanError) throw error
+    const kind = classifyScanError(error)
+    throw new ScanError(kind, error?.message)
   }
 }
 
@@ -264,17 +263,20 @@ export const extractTextFromPdf = async (file, onProgress) => {
  * @param {string} endpoint - Custom endpoint (optional fallback)
  * @returns {Promise<string>} - Detected text
  */
-export const detectTextGoogleVision = async (file, apiKey, endpoint = '') => {
+export const detectTextGoogleVision = async (file, apiKey, endpoint = '', signal, onProgress) => {
   try {
     if (!apiKey && !CLOUD_API_AVAILABLE) {
       throw new ScanError('settings', 'Google Vision API key missing')
     }
 
+    onProgress?.(15)
     const base64Image = await imageToBase64ForCloud(file)
+    onProgress?.(35)
 
     // No personal key: go through songKHEM's own proxy (key stays server-side)
     if (!apiKey) {
-      const proxiedText = postProcessKhmerOcr(await cloudOcr(base64Image))
+      const proxiedText = postProcessKhmerOcr(await cloudOcr(base64Image, signal))
+      onProgress?.(95)
       if (!proxiedText.trim()) {
         throw new ScanError('no_text')
       }
@@ -289,6 +291,7 @@ export const detectTextGoogleVision = async (file, apiKey, endpoint = '') => {
       headers: {
         'Content-Type': 'application/json'
       },
+      signal,
       body: JSON.stringify({
         requests: [
           {
@@ -316,6 +319,7 @@ export const detectTextGoogleVision = async (file, apiKey, endpoint = '') => {
     }
 
     const data = await response.json()
+    onProgress?.(95)
     const rawFullText = extractCleanTextFromVisionAnnotation(data.responses?.[0]?.fullTextAnnotation)
     const fullText = postProcessKhmerOcr(rawFullText)
 
@@ -337,7 +341,7 @@ export const detectTextGoogleVision = async (file, apiKey, endpoint = '') => {
  * @param {string} endpoint - Azure Cognitive Services Endpoint
  * @returns {Promise<string>} - Detected text
  */
-export const detectTextAzureVision = async (file, apiKey, endpoint) => {
+export const detectTextAzureVision = async (file, apiKey, endpoint, signal, onProgress) => {
   try {
     if (!apiKey) {
       throw new ScanError('settings', 'Azure Vision key missing')
@@ -350,8 +354,10 @@ export const detectTextAzureVision = async (file, apiKey, endpoint) => {
     const baseEndpoint = endpoint.endsWith('/') ? endpoint.slice(0, -1) : endpoint
     const url = `${baseEndpoint}/computervision/imageanalysis:analyze?api-version=2023-10-01&features=read`
 
+    onProgress?.(20)
     // Convert file to ArrayBuffer
     const arrayBuffer = await file.arrayBuffer()
+    onProgress?.(40)
 
     const response = await fetch(url, {
       method: 'POST',
@@ -359,6 +365,7 @@ export const detectTextAzureVision = async (file, apiKey, endpoint) => {
         'Ocp-Apim-Subscription-Key': apiKey,
         'Content-Type': 'application/octet-stream'
       },
+      signal,
       body: arrayBuffer
     })
 
@@ -367,6 +374,7 @@ export const detectTextAzureVision = async (file, apiKey, endpoint) => {
     }
 
     const data = await response.json()
+    onProgress?.(95)
 
     if (!data.readResult || !data.readResult.blocks) {
       throw new ScanError('no_text')
@@ -403,7 +411,7 @@ export const detectTextAzureVision = async (file, apiKey, endpoint) => {
  * @param {Function} [onProgress]
  * @returns {Promise<string>}
  */
-export const extractDocumentText = async (file, config = {}, onProgress) => {
+export const extractDocumentText = async (file, config = {}, onProgress, signal) => {
   if (!file) {
     throw new ScanError('bad_file', 'No file selected')
   }
@@ -418,16 +426,24 @@ export const extractDocumentText = async (file, config = {}, onProgress) => {
 
   if (provider === 'google-vision') {
     try {
-      return await detectTextGoogleVision(file, config.googleApiKey, config.googleEndpoint)
+      return await detectTextGoogleVision(file, config.googleApiKey, config.googleEndpoint, signal, onProgress)
     } catch (gvErr) {
-      // If cloud Google Vision is unconfigured or unreachable, seamlessly fall back to enhanced Khmer Tesseract
+      // Do not mask timeouts, cancellations, offline state, rate limits, or missing text with a slow fallback
+      if (
+        gvErr?.name === 'AbortError' ||
+        classifyScanError(gvErr) === 'offline' ||
+        (gvErr instanceof ScanError && ['slow', 'offline', 'busy', 'monthly_limit', 'bad_file', 'no_text'].includes(gvErr.kind))
+      ) {
+        throw gvErr instanceof ScanError ? gvErr : new ScanError(classifyScanError(gvErr), gvErr?.message)
+      }
+      // Only fall back to local Tesseract if cloud OCR is unconfigured or server is unreachable
       console.warn('Google Vision unavailable, falling back to enhanced Khmer Tesseract:', gvErr?.message)
       return await detectTextTesseract(file, onProgress)
     }
   }
 
   if (provider === 'azure-read') {
-    return await detectTextAzureVision(file, config.azureApiKey, config.azureEndpoint)
+    return await detectTextAzureVision(file, config.azureApiKey, config.azureEndpoint, signal, onProgress)
   }
 
   // Default provider: Enhanced Client-side Khmer+English Tesseract
